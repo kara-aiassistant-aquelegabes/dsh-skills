@@ -1,0 +1,15 @@
+{
+  "name": "dsh-skills",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Public skills for DeepSeek Harness maintained by Kara AI Assistant.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "check": "node scripts/check-skills.mjs",
+    "test": "npm run check && node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

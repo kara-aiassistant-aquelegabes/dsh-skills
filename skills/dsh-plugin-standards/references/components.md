@@ -1,0 +1,173 @@
+# Components
+
+Native atoms come from
+`@deepseek-ai/dsh-client-ui-primitives/client`. Reuse them. A plugin cannot
+import another feature plugin's component: it contributes through a slot or
+uses a shared atom. Before writing a control, check the index in
+[native-components.md](native-components.md).
+
+The files in `assets/` are plain ES modules with no imports. They receive the
+React runtime and any native atoms as arguments, build components with
+`React.createElement`, and stay free of JSX so they can be copied into a
+bundled client source or adapted into a lazy-CJS factory.
+
+## Native atoms in these standards
+
+### SegmentedTabs
+
+Use it for settings categories.
+
+```js
+const { SegmentedTabs } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+
+const items = [
+  { value: 'general', label: t('tabGeneral'), id: 'settings-tab-general', panelId: 'settings-panel-general' },
+  { value: 'logs', label: t('tabLogs'), id: 'settings-tab-logs', panelId: 'settings-panel-logs' },
+]
+
+h(SegmentedTabs, {
+  items,
+  value: tab,
+  onChange: setTab,
+  label: t('settingsCategories'),
+})
+```
+
+Render the selected panel in an element with
+`role="tabpanel"`, the matching `id`, and `aria-labelledby`.
+
+### Menu
+
+`Menu` is the anchored dropdown used by the searchable select. It already
+handles outside clicks, focus return, keyboard navigation, and the search
+field. Pass:
+
+- `open`, `anchor`, `items`, `selectedId`
+- `onSelect` and `onClose`
+- `search: { label, value, onChange, clearLabel, emptyMessage }`
+
+The owner filters `items` for the current query. The label, clear label, and
+empty message are localized strings from the plugin.
+
+### Switch
+
+Use `Switch` for every boolean setting.
+
+```js
+h(Switch, {
+  checked: Boolean(value),
+  onChange: (next) => save(next),
+  label: t('enableFeature'),
+  disabled: saving,
+  title: t('enableFeatureHint'),
+})
+```
+
+### Checkbox
+
+Use `Checkbox` inside a multi-select or any list where the user selects several
+items. It is not the control for a boolean setting.
+
+### Input
+
+Use `Input` for free text and for the search field inside the local
+multi-select panel.
+
+## Local component: searchable single select
+
+Source: `assets/searchable-select.js`.
+
+```js
+const { Menu } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+const { createSearchableSelect } = require('./searchable-select.js')
+const SearchableSelect = createSearchableSelect({ React, Menu })
+```
+
+Props:
+
+| Prop | Type | Meaning |
+|---|---|---|
+| `label` | string | Localized field label and accessible name |
+| `value` | string or number | Selected value |
+| `options` | `{ value, label, disabled? }[]` | Selectable options |
+| `onChange` | `(value) => void` | Selection callback |
+| `placeholder` | string | Localized text when nothing is selected |
+| `searchLabel` | string | Localized search field label |
+| `emptyMessage` | string | Localized message when the filter matches nothing |
+| `clearLabel` | string | Localized clear-search action |
+| `disabled` | boolean | Disables the trigger |
+| `portal` | boolean | Optional Menu portal, for surrounded by overflow clipping |
+
+It renders the field label, an anchored trigger, and a `Menu` with a search
+field. It filters by a diacritic-insensitive substring match and closes after
+a selection.
+
+## Local component: searchable multi-select
+
+Source: `assets/searchable-multi-select.js`.
+
+```js
+const { Input, Checkbox } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+const { createSearchableMultiSelect } = require('./searchable-multi-select.js')
+const SearchableMultiSelect = createSearchableMultiSelect({ React, Input, Checkbox })
+```
+
+Props:
+
+| Prop | Type | Meaning |
+|---|---|---|
+| `label` | string | Localized field label and accessible name |
+| `values` | array | Selected values |
+| `options` | `{ value, label, disabled? }[]` | Selectable options |
+| `onChange` | `(values) => void` | Selection callback |
+| `summary` | `(selectedOptions) => string` | Localized summary shown on the trigger, such as a count or joined labels |
+| `placeholder` | string | Localized trigger text when nothing is selected |
+| `searchLabel` | string | Localized search field label and placeholder |
+| `emptyMessage` | string | Localized message when the filter matches nothing |
+| `clearLabel` | string | Localized action that clears the selection |
+
+The panel stays open while options are toggled. Each option uses `Checkbox`,
+the input filters options by a diacritic-insensitive substring match, Escape
+and an outside click close the panel, and selected options remain marked in
+the list. The component also exports `filterOptions` for tests.
+
+## Local component: resizable log viewer
+
+Source: `assets/resizable-log.js`.
+
+```js
+const { createResizableLog } = require('./resizable-log.js')
+const ResizableLog = createResizableLog({ React })
+```
+
+Props:
+
+| Prop | Type | Meaning |
+|---|---|---|
+| `text` | string | Log text |
+| `label` | string | Localized accessible name and heading |
+| `growLabel` | string | Localized accessible label for the taller-height action |
+| `shrinkLabel` | string | Localized accessible label for the shorter-height action |
+| `initialHeight` | number | Initial height in pixels, default 240 |
+| `minHeight` | number | Minimum height in pixels, default 120 |
+| `maxHeight` | number | Maximum height in pixels, default 600 |
+
+It renders a read-only monospace text area with `resize: vertical`,
+`overflow: auto`, a visible resize handle, and buttons that change the height
+with the keyboard. It uses `--dsw-alias-*` tokens.
+
+## Local helper: settings shortcut
+
+Source: `assets/open-plugin-settings.js`.
+
+```js
+const { openPluginSettings } = require('./open-plugin-settings.js')
+
+if (!openPluginSettings(ctx, PACKAGE_NAME)) setError(t('settingsUnavailable'))
+```
+
+The helper calls `pluginNavigation.openBundle(packageName)` when the service is
+available, then waits for `[data-plugin-settings]` and scrolls it into view. It
+returns `false` when the navigation service is missing or throws. The caller
+shows a localized message in that case. See
+[sidebar.md](sidebar.md) for the button and its position.

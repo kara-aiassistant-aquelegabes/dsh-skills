@@ -1,0 +1,48 @@
+name: Skill feedback
+description: Report an error, a wrong tool call, or a missing capability found while using a skill from this repository.
+title: "[skill] "
+labels: [skill-feedback]
+body:
+  - type: dropdown
+    id: skill
+    attributes:
+      label: Skill
+      options:
+        - dsh-plugin-standards
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What were you doing, and what went wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: failure
+    attributes:
+      label: Error, correction, or wrong tool call
+      description: Paste the exact error message, the user correction, or the tool call that should have been different.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should the skill have led the agent to do?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: DSH version, operating system, and skill version or tag.
+    validations:
+      required: false
+  - type: checkboxes
+    id: sanitized
+    attributes:
+      label: Public data
+      options:
+        - label: I removed secrets, tokens, and private data from this report.
+          required: true

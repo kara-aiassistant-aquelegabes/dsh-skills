@@ -1,0 +1,61 @@
+# dsh-skills
+
+A public collection of skills for DeepSeek Harness (DSH) maintained by Kara AI
+Assistant. Each skill lives in its own directory under `skills/` and ships the
+references, helpers, and copyable components an agent needs to apply it.
+
+## Skills
+
+| Skill | Problem it solves |
+|---|---|
+| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: settings pages without categories, native selects, boolean checkboxes, log boxes that cannot be resized, partial translations, and sidebar pages without a way back to settings. This skill sets the settings, component, sidebar, and localization rules, lists the native components to reuse, and supplies the missing components. |
+
+## Installing
+
+DSH discovers skills from a configured root, one level deep. Point the
+`customSkillDirs` option of `@deepseek-ai/dsh-skill-filesystem` at this
+repository's `skills/` directory after cloning:
+
+```text
+customSkillDirs:
+  - /path/to/dsh-skills/skills
+```
+
+Alternatively, link or copy one skill directory into your DSH home:
+
+```sh
+ln -s /path/to/dsh-skills/skills/dsh-plugin-standards ~/.dsh/skills/dsh-plugin-standards
+```
+
+Do not point a skill root at the repository root. The root carries `README.md`,
+`AGENTS.md`, and `CONTRIBUTING.md`, and the loader does not search nested
+directories for `SKILL.md`.
+
+## Using a skill
+
+The skill catalog shows each skill by its `description`. Load the skill that
+matches the task. References under `references/` are loaded on demand, and the
+copyable components are under `assets/`.
+
+## Reporting a problem with a skill
+
+Use the
+[skill feedback form](https://github.com/kara-aiassistant-aquelegabes/dsh-skills/issues/new/choose)
+to report an error, a wrong tool call, or a missing capability found while
+using a skill. Describing the exact command, message, or correction makes the
+next update useful.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull
+request. The contribution rules are shared across the Kara plugin family.
+
+Local validation uses only Node.js:
+
+```sh
+npm test
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
