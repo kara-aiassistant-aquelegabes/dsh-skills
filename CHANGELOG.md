@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0 - 2026-12-16
+
+### Added
+
+- `references/panel-actions.md`: icon-only panel header actions, the
+  non-wrapping refresh and settings pair, native eye icons for hide and show
+  controls, and the restore path for a hidden panel.
+
+### Changed
+
+- `SKILL.md`: add the panel action, visibility, and switch grouping rules to
+  the summary and completion checklist, and widen the discovery description.
+- `settings-pages.md`: put independent boolean switches in one dedicated tab,
+  with labeled subsections when they cover more than one behavior area, and
+  keep a switch that configures another field beside that field.
+- `sidebar.md` and `components.md`: replace the text refresh header example
+  with the panel actions standard.
+- `native-components.md`: list the exact refresh, settings, and eye icon
+  exports and their use.
+- `AGENTS.md` and `README.md`: index the new reference and describe the new
+  failure modes.
+
 ## 0.2.1 - 2026-12-16
 
 ### Changed

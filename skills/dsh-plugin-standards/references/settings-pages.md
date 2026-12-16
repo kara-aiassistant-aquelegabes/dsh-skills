@@ -29,6 +29,20 @@ Use `SegmentedTabs` from
 - Keep the draft state in the settings page parent. Switching tabs unmounts
   only the panel content and must not discard unsaved edits.
 - With one category, omit the tabs and render the settings directly.
+- Independent boolean switches are their own category. When a settings page
+  contains any setting other than a switch, put every independent switch in
+  one dedicated tab and keep the non-switch settings in the other tabs. A page
+  whose only settings are switches has one category and no tabs.
+- Name the switches tab with a localized label such as "Options", or a more
+  specific domain name when every switch concerns the same area. Do not use the
+  literal "Toggles" as an interface label.
+- Inside the switches tab, group switches that cover two or more distinct
+  behavior areas under labeled subsections. A subsection is a section with a
+  localized heading inside the panel, built with the layout in this guide, not
+  a nested `SegmentedTabs` strip.
+- A switch that exists only to enable or configure another field stays next to
+  that field. The switches tab holds independent on/off options; do not split a
+  compound setting such as a custom-value switch and its value field.
 
 ## Fields
 
@@ -36,7 +50,7 @@ Use `SegmentedTabs` from
 |---|---|---|
 | One value from a list | Searchable single select | `assets/searchable-select.js` |
 | Several values from a list | Searchable multi-select | `assets/searchable-multi-select.js` |
-| Boolean on or off | Native `Switch`, mobile toggle design | `@deepseek-ai/dsh-client-ui-primitives/client` |
+| Standalone boolean on or off | Native `Switch`, mobile toggle design, in the switches tab | `@deepseek-ai/dsh-client-ui-primitives/client` |
 | Many independent booleans chosen from a list | Native `Checkbox` per option | `@deepseek-ai/dsh-client-ui-primitives/client` |
 | Log text | Resizable log viewer | `assets/resizable-log.js` |
 | Free text | Native `Input` or `SettingsValueField` | `@deepseek-ai/dsh-client-ui-primitives/client` |

@@ -10,11 +10,13 @@ does not own a top-right page header.
 When a plugin has a sidebar page and plugin settings, that page includes a gear
 button at the top-right corner of its page header.
 
-- The icon is a gear: use `IconSettingsOutlineRegular` from
-  `@deepseek-ai/dsh-client-ui-primitives/client` inside the native `Button`,
-  or `IconSettingsOutlineMedium` for the heavier weight.
-- The button has a localized `aria-label`. Wrap it in `Tooltip` when the label
-  is hidden.
+- The button is an icon-only action, built and positioned according to
+  [panel-actions.md](panel-actions.md). The icon is
+  `IconSettingsOutlineRegular` at 18 px from
+  `@deepseek-ai/dsh-client-ui-primitives/client`, inside the native `Button`
+  with `variant: 'ghost'` and the default `md` size.
+- The button has a localized `aria-label`. Wrap it in the native `Tooltip` with
+  the same localized text.
 - Clicking it routes to the plugin settings page through
   `openPluginSettings(ctx, PACKAGE_NAME)` from
   `assets/open-plugin-settings.js`.
@@ -22,6 +24,9 @@ button at the top-right corner of its page header.
   its root carries `data-plugin-settings`.
 - If `pluginNavigation` is unavailable, the click must not throw. Show a
   localized message such as "settings unavailable" in the page.
+- When the page also has a refresh action, the two buttons sit side by side in
+  the same non-wrapping action group. Refresh is on the left and the gear is on
+  the right, as the last control in the header.
 
 There is no public DSH API to deep-link a specific settings category tab. The
 shortcut opens the bundle settings page and scrolls to the
@@ -50,42 +55,10 @@ ctx.slots.inject('main', () =>
 )
 ```
 
-## Header pattern
+## Header
 
-Put the title block on the left and the action group on the right. The gear
-button is the last control in the action group.
-
-```js
-h(
-  'header',
-  {
-    style: {
-      display: 'flex',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      gap: 12,
-    },
-  },
-  h('div', null, h('h1', null, t('title')), h('p', null, t('subtitle'))),
-  h(
-    'div',
-    { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-    h(Button, { onClick: refresh }, t('refresh')),
-    h(
-      Tooltip,
-      { label: t('openSettings'), side: 'bottom' },
-      h(Button, {
-        'aria-label': t('openSettings'),
-        'data-plugin-settings-shortcut': true,
-        icon: h(IconSettingsOutlineRegular, { size: 18 }),
-        onClick: () => {
-          if (!openSettings()) setError(t('settingsUnavailable'))
-        },
-      }),
-    ),
-  ),
-)
-```
-
-The button is an icon action, so its accessible name must never be empty. The
+Put the title block on the left and the action group on the right. Build the
+icon-only actions, the refresh and settings pair, and the header layout
+according to [panel-actions.md](panel-actions.md). The gear stays the last
+control in the action group. Its accessible name must never be empty, and the
 tooltip uses the same localized label.

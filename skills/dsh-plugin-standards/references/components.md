@@ -60,7 +60,10 @@ empty message are localized strings from the plugin.
 
 ### Switch
 
-Use `Switch` for every boolean setting.
+Use `Switch` for every boolean setting. Independent switches go in the
+dedicated switches tab described in
+[settings-pages.md](settings-pages.md#categories-and-tabs); a switch that
+configures another field stays with that field.
 
 ```js
 h(Switch, {
@@ -179,4 +182,5 @@ The helper calls `pluginNavigation.openBundle(packageName)` when the service is
 available, then waits for `[data-plugin-settings]` and scrolls it into view. It
 returns `false` when the navigation service is missing or throws. The caller
 shows a localized message in that case. See
-[sidebar.md](sidebar.md) for the button and its position.
+[panel-actions.md](panel-actions.md) for the icon-only header button and
+[sidebar.md](sidebar.md) for its route and position.
