@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating or auditing browser UI of a DSH plugin: settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations | 7 references, 4 assets |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations | 7 references, 4 assets |
 
 ### dsh-plugin-standards tools
 

@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-standards
-description: Use when creating or changing a DeepSeek Harness plugin's browser UI, including plugin settings pages, category tabs, single or multi-select fields, boolean switches, grouped toggle tabs, log viewers, sidebar panels, panel header actions, hide and show controls, and localized copy. Also use when auditing a DSH plugin against the Kara UI standards.
+description: Use when creating or changing a DeepSeek Harness plugin's browser UI, including plugin settings pages, category tabs, single or multi-select fields, boolean switches, grouped toggle tabs, log viewers, sidebar panels, panel header actions, hide and show controls, and localized copy. Also use when reading, reviewing, or auditing existing plugin code against the Kara UI standards and when deciding whether other panels need visibility controls.
 ---
 
 # DSH plugin standards
@@ -36,6 +36,13 @@ settings forms, in-page filters, view tabs, and inline editors.
 - A panel that can be hidden shows the open-eye icon while visible and the
   crossed-eye icon while hidden. Its accessible name and tooltip describe the
   click, and a visible restore control remains after the panel is hidden.
+- When reading plugin browser code that breaks a rule here, follow the
+  scenarios in Working with existing plugin code: ask with `ask_user_question`
+  outside an active create or edit task, and fix it in the same change inside
+  one.
+- When one panel gets visibility, ask with `ask_user_question` whether other
+  qualifying panels should get the option too, listing the candidates. Ask
+  during an active edit task as well.
 - Reuse the native components named in this skill before creating a new
   control. Only create a local component when no native atom covers the need.
 
@@ -50,6 +57,59 @@ settings forms, in-page filters, view tabs, and inline editors.
 | [references/panel-actions.md](references/panel-actions.md) | Building or changing icon actions in a panel header: refresh, the settings pair, and hide and show controls |
 | [references/i18n.md](references/i18n.md) | Adding copy, locale dictionaries, or localized plugin metadata |
 
+## Working with existing plugin code
+
+These scenarios apply to the plugin's browser UI code.
+
+### Compliance found while reading
+
+An active create or edit task is a request whose expected result is code
+changes to the plugin: creating it, adding a feature, fixing a bug,
+refactoring, or changing its UI. A question, explanation, review with no
+requested change, or audit is not an active edit task.
+
+- Outside an active edit task, do not modify non-compliant code before asking.
+  Use `ask_user_question` once for the reading pass that found the violations.
+  Name each file, the rule it breaks, and the proposed correction, and offer
+  to fix the code now or leave it unchanged.
+- After the user declines, leave that code unchanged and do not ask again for
+  the same file unless the user starts work on it.
+- Inside an active edit task, bring existing violations in the files the task
+  reads or touches into compliance in the same change. Do not ask permission
+  to follow these rules. Preserve behavior, run the tests, and report those
+  compliance fixes in the summary.
+- When a rule needs a product choice, such as a new label or grouping, ask for
+  that choice with `ask_user_question`. That asks about the choice, not
+  permission to follow the rule.
+- An explicit instruction to leave a part unchanged overrides the automatic
+  fix. Do not scan files the task did not open.
+
+### Visibility across panels
+
+When the user asks to make a panel visible or hideable, including adding a
+visibility control, first check the plugin for other panels that should get a
+visibility option too.
+
+A candidate is a persistent, plugin-owned panel with its own content where
+hiding and restoring makes sense, such as a global sidebar page or a page-level
+card or drawer with its own header. Dialogs, menus, tooltips, empty or error
+states, sections inside another panel, shell-owned panes such as the Session
+right sidebar, and panels that already have a visibility control are not
+candidates.
+
+- If candidates exist, use `ask_user_question` before changing any of them.
+  Ask during an active edit task too; the automatic compliance fix does not
+  add visibility features to other panels.
+- List each candidate by its user-facing name with one line of context about
+  what the panel contains. Do not list internal IDs alone.
+- Ask with multiple selection, one option per candidate plus an explicit
+  option to keep the visibility control only on the requested panel.
+- Apply the selection with the eye icon rules and restore path in
+  [panel-actions.md](references/panel-actions.md). Add the labels to all four
+  locales and leave unselected panels unchanged.
+- If no panel qualifies, continue without a question. Do not ask again for the
+  same panel set in the same session.
+
 ## Before calling the work done
 
 - Check each rule against the changed client code, including dialogs and
@@ -63,6 +123,10 @@ settings forms, in-page filters, view tabs, and inline editors.
   accessible name, and sits next to the settings gear when both exist.
 - Confirm every hideable panel uses the native eye icons and leaves a visible
   control to restore it.
+- When an active create or edit task read existing code that broke a rule,
+  confirm the violation was fixed or the user declined, and report the fix.
+- When the task set or changed panel visibility, confirm the qualifying panels
+  were offered and the user's selection was applied.
 
 ## When this skill fails
 
