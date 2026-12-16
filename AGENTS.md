@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating or auditing browser UI of a DSH plugin: settings pages, category tabs, selects, multi-selects, boolean switches, log viewers, sidebar panels, and translations | 6 references, 4 assets |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating or auditing browser UI of a DSH plugin: settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations | 7 references, 4 assets |
 
 ### dsh-plugin-standards tools
 
@@ -36,7 +36,10 @@ repository root.
   of native components relevant to these standards and how to find every
   native component in a DSH installation.
 - `skills/dsh-plugin-standards/references/sidebar.md`: global sidebar page
-  registration and the top-right settings gear.
+  registration and the settings shortcut route in the top-right header.
+- `skills/dsh-plugin-standards/references/panel-actions.md`: icon-only panel
+  header actions, the side-by-side refresh and settings pair, and the hide and
+  show controls.
 - `skills/dsh-plugin-standards/references/i18n.md`: required locales and
   dictionary registration.
 - `skills/dsh-plugin-standards/assets/searchable-select.js`: searchable

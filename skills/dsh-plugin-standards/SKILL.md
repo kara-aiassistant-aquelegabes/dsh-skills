@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-standards
-description: Use when creating or changing a DeepSeek Harness plugin's browser UI, including plugin settings pages, category tabs, single or multi-select fields, boolean switches, log viewers, sidebar panels, and localized copy. Also use when auditing a DSH plugin against the Kara UI standards.
+description: Use when creating or changing a DeepSeek Harness plugin's browser UI, including plugin settings pages, category tabs, single or multi-select fields, boolean switches, grouped toggle tabs, log viewers, sidebar panels, panel header actions, hide and show controls, and localized copy. Also use when auditing a DSH plugin against the Kara UI standards.
 ---
 
 # DSH plugin standards
@@ -14,6 +14,10 @@ settings forms, in-page filters, view tabs, and inline editors.
 
 - A plugin with a configuration page and two or more option categories uses
   tabs, one tab per category, built with the native `SegmentedTabs`.
+- Independent boolean switches form their own category. A settings page that
+  also has non-switch settings uses tabs, with all switches in one dedicated
+  tab, split into labeled subsections when they cover more than one behavior
+  area.
 - Every single-select field uses the local searchable select component. A
   native `<select>` is not allowed.
 - Every multi-select field uses the local searchable multi-select component,
@@ -26,6 +30,12 @@ settings forms, in-page filters, view tabs, and inline editors.
   `en`, `pt`, `es`, `zh`, using the exact DSH locale ids.
 - A plugin with a global sidebar page has a gear button in the top-right corner
   of that page. The button routes to the plugin settings page.
+- A panel refresh action is icon-only. When the settings gear is also present,
+  refresh and settings sit side by side in one non-wrapping group, refresh on
+  the left and the gear last.
+- A panel that can be hidden shows the open-eye icon while visible and the
+  crossed-eye icon while hidden. Its accessible name and tooltip describe the
+  click, and a visible restore control remains after the panel is hidden.
 - Reuse the native components named in this skill before creating a new
   control. Only create a local component when no native atom covers the need.
 
@@ -37,6 +47,7 @@ settings forms, in-page filters, view tabs, and inline editors.
 | [references/components.md](references/components.md) | Implementing selects, switches, tabs, logs, or the settings shortcut |
 | [references/native-components.md](references/native-components.md) | Before writing any control: which native atoms matter for these standards and where to find every native component |
 | [references/sidebar.md](references/sidebar.md) | Adding or changing a plugin page in the global sidebar |
+| [references/panel-actions.md](references/panel-actions.md) | Building or changing icon actions in a panel header: refresh, the settings pair, and hide and show controls |
 | [references/i18n.md](references/i18n.md) | Adding copy, locale dictionaries, or localized plugin metadata |
 
 ## Before calling the work done
@@ -45,9 +56,13 @@ settings forms, in-page filters, view tabs, and inline editors.
   empty states, not only the main screen.
 - Run the plugin's tests and any locale key parity test it has.
 - Confirm every new key exists in `en`, `pt`, `es`, and `zh`.
-- Confirm a settings page with categories has tabs, every select and
-  multi-select has text search, every boolean uses `Switch`, and every log
-  viewer has vertical resize.
+- Confirm a settings page with categories has tabs, independent switches in
+  their dedicated tab, every select and multi-select has text search, every
+  boolean uses `Switch`, and every log viewer has vertical resize.
+- Confirm every panel refresh is icon-only with a localized tooltip and
+  accessible name, and sits next to the settings gear when both exist.
+- Confirm every hideable panel uses the native eye icons and leaves a visible
+  control to restore it.
 
 ## When this skill fails
 
