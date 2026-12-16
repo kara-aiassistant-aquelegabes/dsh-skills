@@ -8,7 +8,7 @@ references, helpers, and copyable components an agent needs to apply it.
 
 | Skill | Problem it solves |
 |---|---|
-| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, and sidebar pages without a way back to settings. This skill sets the settings, component, panel action, sidebar, and localization rules, lists the native components to reuse, and supplies the missing components. |
+| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, and sidebar pages without a way back to settings. This skill sets the compliance and visibility review scenarios, settings, component, panel action, sidebar, and localization rules, lists the native components to reuse, and supplies the missing components. |
 
 ## Installing
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 - 2026-12-16
+
+### Added
+
+- `SKILL.md`: scenarios for non-compliant existing plugin code, which ask with
+  `ask_user_question` outside an active create or edit task and fix the code
+  in files read or touched during one, and for offering visibility controls to
+  other qualifying panels, with the candidate list and multi-select question.
+
+### Changed
+
+- `SKILL.md`: widen the discovery description and add both scenarios to the
+  summary and completion checklist.
+- `references/panel-actions.md`: link the visibility question before extending
+  a control to other panels.
+- `AGENTS.md` and `README.md`: describe the review and visibility workflow.
+
 ## 0.3.0 - 2026-12-16
 
 ### Added

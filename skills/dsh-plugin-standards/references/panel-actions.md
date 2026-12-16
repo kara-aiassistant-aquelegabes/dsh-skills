@@ -76,6 +76,11 @@ the pair. The settings handler still shows a localized unavailable message when
 
 ## Hiding and showing a panel
 
+A visibility control for one panel is also an opportunity to check the other
+candidate panels. Run the visibility question in
+[SKILL.md](../SKILL.md#visibility-across-panels) before extending the control
+to any other panel.
+
 A panel with a visibility toggle uses the native eye icons:
 
 - While the panel is visible, show `IconEyeOutlineRegular` (`eye_open`).
