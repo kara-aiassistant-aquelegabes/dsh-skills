@@ -80,3 +80,11 @@ const form = ctx.get('configForms')?.get(NAMESPACE)
 
 Handle an absent `configForms` service with a localized unavailable state, or
 use the plugin's own settings route writing through the Host settings service.
+
+The fields a settings page edits through the settings service must be marked
+`.volatile()` in the Host Config schema: DSH exposes only volatile fields and
+projects them into the form. A parsed volatile field is a schemastery reference
+read with `.get()`, so the Host half must resolve those references when it
+reads the configuration. Read the settings namespace on demand when a saved
+value has to take effect without remounting the plugin; keep non-volatile
+fields out of the form.
