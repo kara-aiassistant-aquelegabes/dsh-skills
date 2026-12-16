@@ -21,8 +21,8 @@ localized copy through props.
 | `Switch` | 36x20 two-state toggle with a required accessible label, the mobile button shape | Every boolean setting |
 | `Checkbox` | Labeled native checkbox with controlled state and indeterminate support | Options in a multi-select and multi-item selection lists |
 | `Input` | Single-line text input with optional leading icon | Free-text settings and the multi-select search field |
-| `Button` | Token-styled button with primary, ghost, outline, and toolbar variants and md/sm sizes | Gear shortcut and actions; do not write a local button |
-| `Tooltip` | Hover and keyboard-focus hint anchored to its child, with portal option | Gear shortcut hint and icon-only actions |
+| `Button` | Token-styled button with primary, ghost, outline, and toolbar variants and md/sm sizes | Gear shortcut and icon-only actions; do not write a local button |
+| `Tooltip` | Hover and keyboard-focus hint anchored to its child, with portal option | Accessible hint for every icon-only action |
 | `Modal` | Centered dialog with focus trapping, Escape and mask handling, and optional footer | Confirmations and secondary settings dialogs |
 | `SettingsForm` | Settings page frame with save, discard, read-only, and failure states | Frame of a plugin settings form |
 | `SettingsValueField` | Labeled staged text field with override badge, reset, help, and invalid state | Text and numeric fields on a settings page |
@@ -36,6 +36,23 @@ localized copy through props.
 | `HoverCard` | Hover and focus preview card for richer read-only content | Optional preview of a selected option or record |
 | `DisclosureRow` | Controlled disclosure header with icon, title, and optional accessory | Expandable details inside settings or logs |
 | `SettingsFormModel`, `settingsTextField`, `settingsNumberField` | Helpers and staged-edit model behind a settings form | State model for `SettingsForm` |
+
+## Icon exports
+
+Panel action standards use these icons from the same primitives package. The
+header buttons render them at 18 px with the `Regular` weight, so the refresh,
+settings, and visibility controls share size and stroke weight and line up side
+by side.
+
+| Export | Glyph | Use |
+|---|---|---|
+| `IconRefreshOutlineRegular` | Refresh arrows | Icon-only refresh action in a panel header |
+| `IconSettingsOutlineRegular` | Gear | Settings shortcut in a panel header |
+| `IconEyeOutlineRegular` | Open eye | Panel visible (`eye_open`) |
+| `IconEyeOffOutlineRegular` | Eye crossed by a slash | Panel hidden (`eye_hidden`) |
+
+The package also exports `Medium` variants of these glyphs. The panel header
+standard uses `Regular`; do not mix weights between adjacent actions.
 
 ## Finding every native component
 
