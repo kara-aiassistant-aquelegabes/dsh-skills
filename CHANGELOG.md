@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 - 2026-12-16
+
+### Changed
+
+- `settings-pages.md`: document that settings-page fields must be marked
+  `.volatile()` in the Host Config schema and that volatile references must be
+  resolved and read live by the Host half.
+
 ## 0.2.0 - 2026-12-16
 
 ### Changed
