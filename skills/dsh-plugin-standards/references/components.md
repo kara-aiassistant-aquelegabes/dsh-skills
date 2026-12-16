@@ -6,10 +6,19 @@ import another feature plugin's component: it contributes through a slot or
 uses a shared atom. Before writing a control, check the index in
 [native-components.md](native-components.md).
 
+The control rules apply to every browser surface, including in-page filters,
+view tabs, and inline editors, not only settings forms.
+
 The files in `assets/` are plain ES modules with no imports. They receive the
 React runtime and any native atoms as arguments, build components with
 `React.createElement`, and stay free of JSX so they can be copied into a
 bundled client source or adapted into a lazy-CJS factory.
+
+A plugin that ships a hand-written lazy-CJS client, loaded through
+`window.__ModuleLoader__.load` and with no bundler, adapts these factories
+inside the `factory(require)` function. Do not import the ES module assets
+directly in that kind of client. A plugin with a client source and a bundler
+imports them from its source instead.
 
 ## Native atoms in these standards
 

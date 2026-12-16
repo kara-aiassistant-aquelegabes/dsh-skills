@@ -7,7 +7,8 @@ description: Use when creating or changing a DeepSeek Harness plugin's browser U
 
 Apply these rules whenever a DSH plugin ships browser UI. Read the reference
 that matches the work before writing code. Paths below are relative to this
-skill's directory.
+skill's directory. The control rules cover every browser surface, including
+settings forms, in-page filters, view tabs, and inline editors.
 
 ## Rules at a glance
 

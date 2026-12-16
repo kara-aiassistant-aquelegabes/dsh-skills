@@ -67,3 +67,16 @@ page supplies (`form.state` and `form.mutate`) so validation, optimistic
 locking, and persistence follow the Host rules. A plugin that keeps its own
 settings route may write through the Host settings service instead. Do not add
 a second store for values the Host settings service already owns.
+
+`plugins.row.config` and `settings.section` receive the owner's `form` in their
+props. `plugins.bundle.config` is rendered with `{ view: 'page' }` only and
+receives no `form`; read and write its namespace through the client settings
+service:
+
+```js
+const form = ctx.get('configForms')?.get(NAMESPACE)
+// form.getSnapshot(), form.subscribe(listener), form.mutate(ops, revision)
+```
+
+Handle an absent `configForms` service with a localized unavailable state, or
+use the plugin's own settings route writing through the Host settings service.
