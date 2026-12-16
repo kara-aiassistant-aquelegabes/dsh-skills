@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 - 2026-12-16
+
+### Changed
+
+- `settings-pages.md`: document how `plugins.bundle.config` obtains its form
+  through `configForms` or its own settings route.
+- `i18n.md`: separate host UI locale ids from content-language settings.
+- `components.md`: state that the control rules apply to every browser surface
+  and how lazy-CJS clients adapt the local assets.
+
 ## 0.1.0 - 2026-12-15
 
 Initial release of the skill collection.
