@@ -25,6 +25,7 @@ repository root.
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
 | `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations | 7 references, 4 assets |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, config.json, and per-folder AGENTS.md index conventions | 6 references, 1 upstream note |
 
 ### dsh-plugin-standards tools
 
@@ -50,6 +51,25 @@ repository root.
   with vertical resize.
 - `skills/dsh-plugin-standards/assets/open-plugin-settings.js`: opens the
   bundle settings page from a sidebar page and scrolls to the settings root.
+
+### coding-standards tools
+
+- `skills/coding-standards/references/typescript-javascript.md`: naming,
+  immutability, error handling, async code, type safety, comments and
+  JSDoc.
+- `skills/coding-standards/references/react.md`: components, hooks, state,
+  conditional rendering, memoization and lazy loading.
+- `skills/coding-standards/references/api-design.md`: REST conventions,
+  response shape, input validation and database queries.
+- `skills/coding-standards/references/file-and-config.md`: splitting
+  oversized files, `config.json`, its typed loader, project layout and file
+  names.
+- `skills/coding-standards/references/agents-index.md`: per-folder
+  `AGENTS.md` index format, example and maintenance.
+- `skills/coding-standards/references/testing-and-review.md`: test
+  structure, code smells and the review checklist.
+- `skills/coding-standards/UPSTREAM.md`: source, pinned commit, license and
+  what changed from the upstream skill.
 
 ## Shared tools
 

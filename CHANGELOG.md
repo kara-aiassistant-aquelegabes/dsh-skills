@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 - 2026-12-17
+
+### Added
+
+- `coding-standards`: baseline conventions for naming, immutability, error
+  handling, async code, types, React, API design, tests and code smells,
+  derived from affaan-m/ECC with provenance in `UPSTREAM.md`.
+- House defaults: the 400-line source file ceiling with a 200-350 target,
+  TypeScript over JavaScript with a feasibility check and a question before
+  porting a JavaScript-only project, extraction of many constants and
+  settings into `config.json`, and the per-folder `AGENTS.md` function index.
+- Compliance behaviour for out-of-standard code: reading asks before
+  porting, active edit tasks port the touched files in the same change.
+
 ## 0.4.0 - 2026-12-16
 
 ### Added
