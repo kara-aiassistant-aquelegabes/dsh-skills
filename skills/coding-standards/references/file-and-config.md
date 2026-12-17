@@ -19,9 +19,10 @@ in the original file when that avoids touching every import, or update the
 imports in the same change. Never count lines by joining statements or
 moving code into a long one-liner; the count is `wc -l` on the final file.
 
-The ceiling does not apply to generated code, vendored third-party code,
-minified assets, lockfiles, snapshots, test fixtures, or data and
-configuration JSON.
+Hand-written test code counts as source code: test files, harnesses, helpers
+and scenario modules are subject to the same ceiling. The ceiling does not
+apply to fixture data (JSON, JSONL, snapshots), generated code, vendored
+third-party code, minified assets, lockfiles, or data and configuration JSON.
 
 ## config.json
 

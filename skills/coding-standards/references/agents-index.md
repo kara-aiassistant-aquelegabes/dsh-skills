@@ -10,9 +10,15 @@ source file above 200 lines. Create it earlier when finding a function
 would otherwise mean reading a whole file.
 
 Source files include TypeScript, JavaScript, and any other language where
-named functions can be located by line. Skip folders that hold only data,
-configuration, or generated output. The generator follows this threshold in
-recursive mode; a folder passed explicitly is always processed.
+named functions can be located by line. Test modules count as source files:
+a test folder with two or more source files or a file above 200 lines gets
+its own `AGENTS.md` index. Fixture data such as JSON and JSONL files is not a
+source file. Skip folders that hold only data, configuration, or generated
+output. The generator follows this threshold in recursive mode; a folder
+passed explicitly is always processed.
+
+Large test suites follow the split pattern in
+[testing-and-review.md](testing-and-review.md).
 
 ## Generate the index
 
@@ -29,15 +35,59 @@ node <skill-dir>/scripts/agents-index.mjs <folder> --check
   description is missing.
 - `--recursive` walks subfolders and processes those with two or more direct
   source files, a file above 200 lines, or an existing managed block.
+- `--typescript <path>` loads the compiler from that directory. The path may
+  be a project directory, a `node_modules` directory, or the `typescript`
+  package directory. It takes precedence over `AGENTS_INDEX_TYPESCRIPT`.
 - `--help` prints usage. The modes `--write` and `--check` are mutually
   exclusive.
+
+The `AGENTS_INDEX_TYPESCRIPT` environment variable takes the same path when
+`--typescript` is absent.
 
 Exit codes: `0` success, `1` drift, parse error or missing description, `2`
 invalid usage or missing TypeScript. The script needs Node 20 or newer and the
 classic `typescript` compiler API (the 5.9.x line pinned by this repository;
-TypeScript 7's different API is rejected). The package must be resolvable from
-the target project or the skill checkout. Running `npm install` in the
-`dsh-skills` clone installs the pinned version.
+TypeScript 7's different API is rejected). The package is resolved from
+`--typescript`, then `AGENTS_INDEX_TYPESCRIPT`, then the target project, the
+current directory and this skill checkout. Before failing, it checks sibling
+`dsh-skills` clones at `<ancestor>/dsh-skills` and
+`<ancestor>/projects/dsh-skills` for each ancestor of the target folders and
+the current directory. Running `npm install` in the `dsh-skills` clone installs
+the pinned version.
+
+### Installed skill copy
+
+An installed copy such as `~/.dsh/skills/coding-standards` has no
+`node_modules`. When the target project also has no TypeScript dependency, run
+the generator from a `dsh-skills` clone with its dependencies installed:
+
+```sh
+cd <clone>
+npm install
+node skills/coding-standards/scripts/agents-index.mjs <project> --check
+```
+
+A reproducible one-liner from a clone that already ran `npm install`:
+
+```sh
+cd <clone> && node skills/coding-standards/scripts/agents-index.mjs <project> --check
+```
+
+The installed copy works without changing directory when `--typescript` or
+`AGENTS_INDEX_TYPESCRIPT` names a directory that holds the compiler, for
+example the clone root, its `node_modules` directory or its `typescript`
+package directory:
+
+```sh
+node ~/.dsh/skills/coding-standards/scripts/agents-index.mjs <project> --check --typescript <clone>
+AGENTS_INDEX_TYPESCRIPT=<clone> node ~/.dsh/skills/coding-standards/scripts/agents-index.mjs <project> --check
+```
+
+When a sibling clone with installed dependencies sits next to the target
+project or the current directory, the installed copy finds it with no extra
+flag. When resolution fails, the error exits `2`, names `--typescript` and
+`AGENTS_INDEX_TYPESCRIPT`, and prints an exact command from the detected clone
+(or a clone-relative example when none is found).
 
 The tool is split into `scripts/agents-index.mjs` for the CLI and file writes,
 `scripts/agents-index/parse.mjs` for AST extraction, and
@@ -67,9 +117,19 @@ is removed and the rest of the file survives; the script never deletes
 ### Descriptions
 
 - Prefer the first sentence of the JSDoc or leading comment directly above the
-  declaration. For a function assigned to a variable, read the comment above
-  the variable declaration. Directive comments such as `eslint-*`, `@ts-*`,
-  `c8`, `istanbul`, `v8`, `prettier-ignore`, `TODO` and `FIXME` are ignored.
+  declaration. Accepted placements:
+  - a function assigned to a variable: comment above the variable declaration;
+  - a named function expression in an object property, as in
+    `SegmentedTabs: function SegmentedTabs() {}`: comment above the property;
+  - a named function expression returned from a function, as in
+    `return function record(...) {}`, `return async function handler(...) {}`
+    or a parenthesized form: comment above the `return` statement.
+  Directive comments such as `eslint-*`, `@ts-*`, `c8`, `istanbul`, `v8`,
+  `prettier-ignore`, `TODO` and `FIXME` are ignored.
+- Anonymous functions, anonymous callbacks and object shorthand methods stay
+  excluded. Every named function, including nested test helpers, returned
+  function expressions and object-literal stubs, needs a leading summary
+  comment or an edited description in `AGENTS.md`.
 - Otherwise keep the description already in the `AGENTS.md` table for that
   file and function.
 - Otherwise write `TODO: describe this function.` and exit with code 1.
@@ -107,16 +167,19 @@ file order.
 Rules for the table:
 
 - One row per named function: function declarations, named function
-  expressions, arrow functions assigned to a variable, class methods, the
-  constructor as `Class.constructor`, and accessors as `Class.get name` and
+  expressions (including object-property values and returned expressions),
+  arrow functions assigned to a variable, class methods, the constructor as
+  `Class.constructor`, and accessors as `Class.get name` and
   `Class.set name`.
 - Nested functions and methods use a qualified path: `outer.inner`,
-  `Class.method.inner`. Internal functions are included, not only exports.
+  `Class.method.inner`. Internal functions are included, not only exports,
+  including nested test helpers and returned factory functions.
 - Anonymous callbacks, inline lambdas, overload signatures without a body,
-  `declare` and abstract members, and object literal methods are excluded.
+  `declare` and abstract members, and object shorthand methods are excluded.
 - `Lines` is the 1-based inclusive range in the final file, start to end.
   Leading comments are excluded. A function assigned to a variable starts at
-  the declaration statement.
+  the declaration statement; a named function expression in a property or
+  return statement starts at the `function` keyword.
 - `Parameters` copies the parameter list with types when the language has
   them, and says `none` when the function takes no parameters.
 - `Description` is one sentence about what the function does.

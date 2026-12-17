@@ -35,9 +35,11 @@ Two DSH constraints need a decision when `coding-standards` applies:
 - The files under `assets/` are plain ES modules with no imports and no JSX,
   and stay JavaScript. A hand-written lazy-CJS client loaded through
   `window.__ModuleLoader__.load` with no bundler is a concrete blocker for a
-  TypeScript port. Apply the TypeScript feasibility check from
-  `coding-standards`, name that blocker, and stay in JavaScript when the port
-  is not viable.
+  TypeScript port; the skill ships `scripts/build-client.mjs` to lift it by
+  bundling a TypeScript entry into the same registration, as described in
+  [references/client-bundling.md](references/client-bundling.md). Apply the
+  TypeScript feasibility check from `coding-standards`, name the blocker, and
+  stay in JavaScript when the port is not viable.
 
 If the catalog does not list `coding-standards`, continue with this skill and
 say in the summary that the baseline skill was not installed.
@@ -79,6 +81,16 @@ say in the summary that the baseline skill was not installed.
   during an active edit task as well.
 - Reuse the native components named in this skill before creating a new
   control. Only create a local component when no native atom covers the need.
+- A plugin client with TypeScript or imports ships one wrapped CommonJS bundle
+  produced by `scripts/build-client.mjs`; `react` and
+  `@deepseek-ai/dsh-client-ui-primitives/client` stay external and `--check`
+  passes in CI.
+- When a settings form exports `FIELDS`, every path is a volatile field of the
+  Host `Config` schema, numeric bounds and `step` and boolean defaults match
+  the schema, and `scripts/check-form-schema.mjs` passes with `en`, `pt`,
+  `es` and `zh` dictionaries.
+- Before closing plugin work, run `scripts/audit-plugin.mjs` over the plugin
+  and fix the reported problems.
 
 ## References
 
@@ -90,6 +102,11 @@ say in the summary that the baseline skill was not installed.
 | [references/sidebar.md](references/sidebar.md) | Adding or changing a plugin page in the global sidebar |
 | [references/panel-actions.md](references/panel-actions.md) | Building or changing icon actions in a panel header: refresh, the settings pair, and hide and show controls |
 | [references/i18n.md](references/i18n.md) | Adding copy, locale dictionaries, or localized plugin metadata |
+| [references/client-bundling.md](references/client-bundling.md) | Building, wrapping or checking the browser client bundle, its externals, `--check` in CI and package files |
+| [references/form-schema.md](references/form-schema.md) | Checking that `FIELDS`, volatile fields, bounds, defaults and locale keys match the Host `Config` schema |
+| [references/plugin-audit.md](references/plugin-audit.md) | Running the one-pass compliance audit over a plugin and interpreting its rule results |
+| [references/build-and-ci.md](references/build-and-ci.md) | Building or porting a DSH plugin to TypeScript, packaging `dist/`, or setting up its CI and lockfile |
+| [references/live-reload.md](references/live-reload.md) | Upgrading an installed plugin in a running host, changing `main` or `exports`, or diagnosing a reload that left no mount record |
 
 ## Working with existing plugin code
 
@@ -166,6 +183,11 @@ candidates.
   not, settings stay in the Host Config schema, other tunables are in
   `config.json` when required, and the per-folder `AGENTS.md` index is
   current.
+- Confirm the built client bundle is current (`scripts/build-client.mjs
+  --check`) when the plugin ships one, and `scripts/check-form-schema.mjs`
+  passes when the form exports `FIELDS`.
+- Confirm `scripts/audit-plugin.mjs` reports no problems, or explain any
+  remaining warnings such as an untracked `dist/` outside git.
 - Run the plugin's tests and any locale key parity test it has.
 - Confirm every new key exists in `en`, `pt`, `es`, and `zh`.
 - Confirm a settings page with categories has tabs, independent switches in
@@ -175,6 +197,13 @@ candidates.
   accessible name, and sits next to the settings gear when both exist.
 - Confirm every hideable panel uses the native eye icons and leaves a visible
   control to restore it.
+- When the plugin has a build, confirm `dist/` was rebuilt and committed,
+  `package-lock.json` has no local link entries, and the checks in
+  [references/build-and-ci.md](references/build-and-ci.md) pass.
+- When the change upgrades a running plugin or moves `main` or `exports`,
+  confirm the new generation by its mount record or version output and follow
+  the upgrade checklist in
+  [references/live-reload.md](references/live-reload.md).
 - When an active edit task reads existing code that breaks a rule in this skill
   or in `coding-standards`, confirm the violations were fixed or the user
   declined, and report both sets of fixes.

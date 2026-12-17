@@ -37,6 +37,40 @@ Test behavior through the public interface. A test that reaches into
 private state locks down the implementation and breaks on a harmless
 refactor.
 
+## Test suite layout
+
+Hand-written test code counts toward the 400-line ceiling and the test folder
+index. Split a growing suite instead of letting one test file cross the
+ceiling:
+
+- `harness.ts` holds the setup, factories and shared helpers used by every
+  case. It follows the same ceiling and its helpers move to their own modules
+  when it approaches 400 lines.
+- Shared types live next to the harness, for example in `harness.types.ts` or
+  a `types.ts` module imported by the scenario files.
+- Scenario modules group related cases, one export per case group, in files
+  under 400 lines. Name them for the scenario, such as `selftest-tool-fit.ts`
+  or `client-cases.ts`.
+- A thin `*.test.ts` entry imports the scenario modules and registers the
+  tests. It stays small and contains no scenarios of its own.
+- Fixture data lives in JSON or JSONL files next to the suite. Fixture data is
+  exempt from the ceiling; test code is not.
+
+```text
+test/
+  harness.ts             # Setup, factories and shared helpers
+  harness.types.ts       # Shared scenario types
+  client-cases.ts        # Client scenarios, one export per case group
+  fixture-data.jsonl     # Fixture data, exempt from the ceiling
+  client.test.ts         # Thin entry that registers the scenarios
+```
+
+Every named helper in the harness, a scenario module or a returned factory
+function needs a leading summary comment, because the folder `AGENTS.md` index
+records a description for each row. A test folder with two or more source
+files or a file above 200 lines gets that index under the same threshold as
+any other source folder.
+
 ## Code smells
 
 ### Long functions
@@ -117,12 +151,15 @@ Check the code you are reviewing against these items:
 - Independent async work runs in parallel.
 - TypeScript has no `any`; boundary inputs are typed as `unknown` and
   narrowed.
-- No hand-written source file is above 400 lines, and a file near the
-  ceiling already needs a split.
+- No hand-written source or test file is above 400 lines, including harnesses,
+  helpers and scenario modules; a file near the ceiling already needs a split.
 - No file has five or more tunable constants, an environment-dependent
   value, or a duplicated setting that should be in `config.json`.
-- A folder with two or more source files or a file above 200 lines has an
-  `AGENTS.md` index whose line numbers match the files.
+- A folder with two or more source files or a file above 200 lines, including
+  a test folder, has an `AGENTS.md` index whose line numbers match the files.
+- Every named test helper, including nested functions, returned function
+  expressions and object-literal stubs, has a leading summary comment and an
+  indexed row.
 - Public functions, types and constants have JSDoc that says why and how to
   call them.
 - Tests describe behavior with descriptive names.
