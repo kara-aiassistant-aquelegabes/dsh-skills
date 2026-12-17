@@ -10,6 +10,9 @@ linter configuration, and explicit user instructions win over this skill.
 When a framework-specific skill applies, use it for the framework details;
 this skill is the shared floor.
 
+For a DSH plugin's browser UI, use `dsh-plugin-standards` alongside this
+skill; its UI rules sit on top of this floor.
+
 ## Rules at a glance
 
 - Name variables and functions for what they hold or do.
@@ -25,6 +28,8 @@ this skill is the shared floor.
   threshold.
 - Comments explain why. JSDoc documents public APIs.
 - Tests follow arrange, act, assert and have descriptive names.
+- When another applicable skill also sets rules for the same code, apply both
+  and keep the compliance checks in one reading pass.
 
 ## House rules
 
@@ -102,6 +107,12 @@ An active edit task is a request whose expected result is code changes:
 creating a module, adding a feature, fixing a bug, refactoring, or changing
 behavior. A question, an explanation, a review with no requested change, or
 an audit is not an active edit task.
+
+When another applicable skill also sets compliance rules for the same code,
+check both in the same reading pass. Outside an active edit task, ask once
+with every violation from both skills, naming the skill each rule comes from.
+Inside an active edit task, fix both sets in the files the task reads or
+touches.
 
 ### Compliance found while reading
 

@@ -8,8 +8,8 @@ references, helpers, and copyable components an agent needs to apply it.
 
 | Skill | Problem it solves |
 |---|---|
-| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, and sidebar pages without a way back to settings. This skill sets the compliance and visibility review scenarios, settings, component, panel action, sidebar, and localization rules, lists the native components to reuse, and supplies the missing components. |
-| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, tunable constants stay inline instead of in `config.json`, and growing folders have no function index, so finding one function means reading a whole file. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, configuration and `AGENTS.md` indexes, and the behaviour for reading and editing out-of-standard code. |
+| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, and sidebar pages without a way back to settings. This skill sets the compliance and visibility review scenarios, settings, component, panel action, sidebar, and localization rules, lists the native components to reuse, and supplies the missing components. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
+| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, tunable constants stay inline instead of in `config.json`, and growing folders have no function index, so finding one function means reading a whole file. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, configuration and `AGENTS.md` indexes, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
 
 ## Installing
 
@@ -22,10 +22,13 @@ customSkillDirs:
   - /path/to/dsh-skills/skills
 ```
 
-Alternatively, link or copy one skill directory into your DSH home:
+The two skills work together: `dsh-plugin-standards` loads
+`coding-standards` before reading or changing plugin code, so install both.
+Alternatively, link or copy the skill directories into your DSH home:
 
 ```sh
 ln -s /path/to/dsh-skills/skills/dsh-plugin-standards ~/.dsh/skills/dsh-plugin-standards
+ln -s /path/to/dsh-skills/skills/coding-standards ~/.dsh/skills/coding-standards
 ```
 
 Do not point a skill root at the repository root. The root carries `README.md`,
@@ -37,6 +40,9 @@ directories for `SKILL.md`.
 The skill catalog shows each skill by its `description`. Load the skill that
 matches the task. References under `references/` are loaded on demand, and the
 copyable components are under `assets/`.
+
+`dsh-plugin-standards` loads `coding-standards` itself. If the baseline skill
+is not installed, it continues with the UI rules and says so.
 
 ## Reporting a problem with a skill
 

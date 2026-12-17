@@ -24,8 +24,8 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations | 7 references, 4 assets |
-| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, config.json, and per-folder AGENTS.md index conventions | 6 references, 1 upstream note |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 7 references, 4 assets |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, config.json, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 6 references, 1 upstream note |
 
 ### dsh-plugin-standards tools
 
@@ -97,6 +97,12 @@ Run `npm test` before every commit or pull request.
 - Use a new helper in `scripts/` only for a deterministic task the skill would
   otherwise repeat by hand. Use a new component in `assets/` only when no
   native DSH component covers the need.
+- Reference another skill by its catalog name in backticks, never by a relative
+  path between skill directories and never with `@`. Say whether it is required
+  and what to do when it is missing.
+- A change that touches shared code conventions and plugin browser UI updates
+  `coding-standards` and `dsh-plugin-standards` in the same workflow and keeps
+  the active edit task and compliance wording aligned.
 - Keep skill files and repository docs in English.
 
 ## Skill maintenance loop

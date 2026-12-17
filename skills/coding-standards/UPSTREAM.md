@@ -25,3 +25,6 @@ for this repository:
   JavaScript-only TypeScript port as the exception that always asks.
 - Examples were updated to modern syntax (import attributes, `Error` cause,
   `safeParse`) and the files were rewritten in the repository's style.
+- A companion note points DSH plugin browser UI to `dsh-plugin-standards`, and
+  the compliance procedure combines violations from other applicable skills
+  into one reading pass and one question.
