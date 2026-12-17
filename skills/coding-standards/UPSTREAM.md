@@ -28,3 +28,9 @@ for this repository:
 - A companion note points DSH plugin browser UI to `dsh-plugin-standards`, and
   the compliance procedure combines violations from other applicable skills
   into one reading pass and one question.
+- The `config.json` rule was narrowed to immutable, non-user-managed
+  configuration, and a `config.ts`/`config.js` configuration module was
+  documented for user-managed settings, verified against DSH plugin config
+  schemas and the Host settings service.
+- A bundled `agents-index.mjs` script generates and checks the per-folder
+  `AGENTS.md` function index from TypeScript and JavaScript source files.
