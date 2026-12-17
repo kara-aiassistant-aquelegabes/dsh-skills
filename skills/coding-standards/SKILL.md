@@ -71,6 +71,9 @@ In a JavaScript-only project:
   JavaScript. Do not add a build step to make it viable without the user
   agreeing to that step.
 
+For a DSH plugin, `dsh-plugin-standards` covers the TypeScript build path,
+committed `dist/`, lockfile hygiene and CI in its build and CI reference.
+
 ### config.json
 
 `config.json` holds immutable configuration that users do not manage at
