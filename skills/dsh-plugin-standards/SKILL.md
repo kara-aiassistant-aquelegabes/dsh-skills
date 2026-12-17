@@ -10,8 +10,41 @@ that matches the work before writing code. Paths below are relative to this
 skill's directory. The control rules cover every browser surface, including
 settings forms, in-page filters, view tabs, and inline editors.
 
+## Companion skill
+
+This skill owns the browser UI of a DSH plugin. It layers on
+`coding-standards`, the baseline for code in any project. When this skill
+applies, load `coding-standards` with the `skill` tool before reading or
+changing plugin code, host or browser, and apply both.
+
+`coding-standards` covers naming, function size, immutability, error handling,
+comments and JSDoc, file length, TypeScript, `config.json`, the per-folder
+`AGENTS.md` index, tests and review. This skill covers browser controls,
+settings slots, locale dictionaries, sidebar pages, panel actions and panel
+visibility. Where a rule from this skill is more specific for DSH browser UI,
+it wins; `coding-standards` remains the shared floor for language and project
+conventions. Project rules, compiler and linter configuration, and explicit
+user instructions win over both.
+
+Two DSH constraints need a decision when `coding-standards` applies:
+
+- Settings a user changes live in the Host Config schema and the settings
+  service described in this skill. The `config.json` rule in
+  `coding-standards` covers tunable constants that are not plugin settings.
+- The files under `assets/` are plain ES modules with no imports and no JSX,
+  and stay JavaScript. A hand-written lazy-CJS client loaded through
+  `window.__ModuleLoader__.load` with no bundler is a concrete blocker for a
+  TypeScript port. Apply the TypeScript feasibility check from
+  `coding-standards`, name that blocker, and stay in JavaScript when the port
+  is not viable.
+
+If the catalog does not list `coding-standards`, continue with this skill and
+say in the summary that the baseline skill was not installed.
+
 ## Rules at a glance
 
+- Load `coding-standards` with the `skill` tool and apply it to every plugin
+  file this task reads or changes.
 - A plugin with a configuration page and two or more option categories uses
   tabs, one tab per category, built with the native `SegmentedTabs`.
 - Independent boolean switches form their own category. A settings page that
@@ -38,7 +71,7 @@ settings forms, in-page filters, view tabs, and inline editors.
   click, and a visible restore control remains after the panel is hidden.
 - When reading plugin browser code that breaks a rule here, follow the
   scenarios in Working with existing plugin code: ask with `ask_user_question`
-  outside an active create or edit task, and fix it in the same change inside
+  outside an active edit task, and fix it in the same change inside an active
   one.
 - When one panel gets visibility, ask with `ask_user_question` whether other
   qualifying panels should get the option too, listing the candidates. Ask
@@ -59,28 +92,37 @@ settings forms, in-page filters, view tabs, and inline editors.
 
 ## Working with existing plugin code
 
-These scenarios apply to the plugin's browser UI code.
+These scenarios apply to the plugin's browser UI code. With the companion
+skill loaded, check its rules in the same reading pass and apply the combined
+procedure below.
 
 ### Compliance found while reading
 
-An active create or edit task is a request whose expected result is code
-changes to the plugin: creating it, adding a feature, fixing a bug,
-refactoring, or changing its UI. A question, explanation, review with no
-requested change, or audit is not an active edit task.
+An active edit task is a request whose expected result is code changes to
+the plugin: creating it, adding a feature, fixing a bug, refactoring, or
+changing its UI. A question, explanation, review with no requested change, or
+audit is not an active edit task.
 
 - Outside an active edit task, do not modify non-compliant code before asking.
-  Use `ask_user_question` once for the reading pass that found the violations.
-  Name each file, the rule it breaks, and the proposed correction, and offer
-  to fix the code now or leave it unchanged.
+  Use `ask_user_question` once for the reading pass, listing every violation
+  from this skill and from `coding-standards` with its file, rule, source
+  skill, and proposed correction. Offer to fix the violations now or leave
+  the code unchanged. When `coding-standards` requires an offer to port a
+  JavaScript project to TypeScript, include that offer in the same question.
 - After the user declines, leave that code unchanged and do not ask again for
   the same file unless the user starts work on it.
-- Inside an active edit task, bring existing violations in the files the task
-  reads or touches into compliance in the same change. Do not ask permission
-  to follow these rules. Preserve behavior, run the tests, and report those
-  compliance fixes in the summary.
+- Inside an active edit task, bring existing violations of both skills in the
+  files the task reads or touches into compliance in the same change. Do not
+  ask permission to follow these rules. Preserve behavior, run the tests, and
+  report both sets of compliance fixes in the summary.
+- The TypeScript port of a JavaScript-only project is the exception: when the
+  port is viable, ask with `ask_user_question` even inside an active edit
+  task. When the port is not viable, name the concrete blocker and stay in
+  JavaScript, as `coding-standards` says.
 - When a rule needs a product choice, such as a new label or grouping, ask for
   that choice with `ask_user_question`. That asks about the choice, not
-  permission to follow the rule.
+  permission to follow the rule. A visibility question in the next section is
+  also a product-choice question.
 - An explicit instruction to leave a part unchanged overrides the automatic
   fix. Do not scan files the task did not open.
 
@@ -104,6 +146,8 @@ candidates.
   what the panel contains. Do not list internal IDs alone.
 - Ask with multiple selection, one option per candidate plus an explicit
   option to keep the visibility control only on the requested panel.
+- Ask this as the product-choice question it is, separate from any compliance
+  question in the reading pass.
 - Apply the selection with the eye icon rules and restore path in
   [panel-actions.md](references/panel-actions.md). Add the labels to all four
   locales and leave unselected panels unchanged.
@@ -112,8 +156,15 @@ candidates.
 
 ## Before calling the work done
 
+- Confirm `coding-standards` was loaded and its rules were checked on every
+  plugin file the task read or changed.
 - Check each rule against the changed client code, including dialogs and
   empty states, not only the main screen.
+- Confirm the code baseline: files above 400 lines were split, TypeScript was
+  used where the port is viable, the JavaScript blocker is named where it is
+  not, settings stay in the Host Config schema, other tunables are in
+  `config.json` when required, and the per-folder `AGENTS.md` index is
+  current.
 - Run the plugin's tests and any locale key parity test it has.
 - Confirm every new key exists in `en`, `pt`, `es`, and `zh`.
 - Confirm a settings page with categories has tabs, independent switches in
@@ -123,8 +174,11 @@ candidates.
   accessible name, and sits next to the settings gear when both exist.
 - Confirm every hideable panel uses the native eye icons and leaves a visible
   control to restore it.
-- When an active create or edit task read existing code that broke a rule,
-  confirm the violation was fixed or the user declined, and report the fix.
+- When an active edit task reads existing code that breaks a rule in this skill
+  or in `coding-standards`, confirm the violations were fixed or the user
+  declined, and report both sets of fixes.
+- When a reading pass found violations outside an active edit task, confirm
+  one question covered both skills.
 - When the task set or changed panel visibility, confirm the qualifying panels
   were offered and the user's selection was applied.
 
@@ -138,7 +192,9 @@ user correction, or a wrong tool call while following this skill:
   error or correction, the expected result, and the suggested fix. Never paste
   secrets or private data.
 - In a maintainer clone of this repository, update the affected files in the
-  same workflow: guidance in `SKILL.md` or `references/`, a deterministic
+  same workflow. A browser UI failure belongs here; a generic code convention
+  failure belongs in `coding-standards`. When both are affected, update both
+  skills. Change the guidance in `SKILL.md` or `references/`, a deterministic
   helper under `scripts/`, a component under `assets/` only when no native
   atom covers the need, the root `AGENTS.md` index, and any mechanical test.
   Run `npm test` and follow the repository issue and pull request flow.
