@@ -103,6 +103,8 @@ say in the summary that the baseline skill was not installed.
 | [references/client-bundling.md](references/client-bundling.md) | Building, wrapping or checking the browser client bundle, its externals, `--check` in CI and package files |
 | [references/form-schema.md](references/form-schema.md) | Checking that `FIELDS`, volatile fields, bounds, defaults and locale keys match the Host `Config` schema |
 | [references/plugin-audit.md](references/plugin-audit.md) | Running the one-pass compliance audit over a plugin and interpreting its rule results |
+| [references/build-and-ci.md](references/build-and-ci.md) | Building or porting a DSH plugin to TypeScript, packaging `dist/`, or setting up its CI and lockfile |
+| [references/live-reload.md](references/live-reload.md) | Upgrading an installed plugin in a running host, changing `main` or `exports`, or diagnosing a reload that left no mount record |
 
 ## Working with existing plugin code
 
@@ -193,6 +195,13 @@ candidates.
   accessible name, and sits next to the settings gear when both exist.
 - Confirm every hideable panel uses the native eye icons and leaves a visible
   control to restore it.
+- When the plugin has a build, confirm `dist/` was rebuilt and committed,
+  `package-lock.json` has no local link entries, and the checks in
+  [references/build-and-ci.md](references/build-and-ci.md) pass.
+- When the change upgrades a running plugin or moves `main` or `exports`,
+  confirm the new generation by its mount record or version output and follow
+  the upgrade checklist in
+  [references/live-reload.md](references/live-reload.md).
 - When an active edit task reads existing code that breaks a rule in this skill
   or in `coding-standards`, confirm the violations were fixed or the user
   declined, and report both sets of fixes.
