@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 7 references, 4 assets |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 9 references, 4 assets, 11 scripts |
 | `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 6 references, 1 upstream note, 3 scripts |
 
 ### dsh-plugin-standards tools
@@ -43,6 +43,40 @@ repository root.
   show controls.
 - `skills/dsh-plugin-standards/references/i18n.md`: required locales and
   dictionary registration.
+- `skills/dsh-plugin-standards/references/client-bundling.md`: lazy-CJS
+  registration contract, externals, the client build helper, `--check` in CI
+  and package files for a built client bundle.
+- `skills/dsh-plugin-standards/references/form-schema.md`: form metadata
+  contract and parity rules between the Host `Config` schema, client `FIELDS`,
+  defaults, bounds, volatile paths and locale dictionaries.
+- `skills/dsh-plugin-standards/references/plugin-audit.md`: one-pass compliance
+  audit, its rules and source skills, JSON output and limits.
+- `skills/dsh-plugin-standards/scripts/build-client.mjs`: bundles a client
+  entry with esbuild, wraps it in the module loader registration, verifies
+  externals and compares bytes with `--check`.
+- `skills/dsh-plugin-standards/scripts/check-form-schema.mjs`: CLI that checks
+  client form metadata against the Host `Config` schema and the four locale
+  dictionaries.
+- `skills/dsh-plugin-standards/scripts/form-schema/check.mjs`: pure rules for
+  volatile paths, bounds, defaults, locale ids/keys and label keys.
+- `skills/dsh-plugin-standards/scripts/form-schema/load.mjs`: imports the
+  Config module, evaluates the client bundle and extracts metadata and
+  dictionaries.
+- `skills/dsh-plugin-standards/scripts/form-schema/stubs.mjs`: permissive
+  `require` proxy, loader window double and client context double used to
+  evaluate metadata offline.
+- `skills/dsh-plugin-standards/scripts/audit-plugin.mjs`: CLI for the one-pass
+  static compliance audit of a DSH plugin.
+- `skills/dsh-plugin-standards/scripts/audit/check.mjs`: audit orchestrator
+  with source length, `any` and `agents-index` rules.
+- `skills/dsh-plugin-standards/scripts/audit/content.mjs`: locale ids, client
+  controls and config split audit rules.
+- `skills/dsh-plugin-standards/scripts/audit/files.mjs`: source discovery and
+  config reader and settings slot finders used by the audit.
+- `skills/dsh-plugin-standards/scripts/audit/text.mjs`: line counting and
+  comment/literal/regex scanners for `any` and raw control detection.
+- `skills/dsh-plugin-standards/scripts/audit/package.mjs`: package files/exports
+  and committed `dist` freshness audit rules.
 - `skills/dsh-plugin-standards/assets/searchable-select.js`: searchable
   single-select component built on the native `Menu`.
 - `skills/dsh-plugin-standards/assets/searchable-multi-select.js`: searchable
@@ -88,6 +122,12 @@ repository root.
   generator and its CLI.
 - `test/agents-index-cli.test.mjs`: offline tests for TypeScript resolution
   from an installed skill copy.
+- `test/build-client.test.mjs`: offline tests for the client bundler wrapper,
+  externals verification and `--check`.
+- `test/check-form-schema.test.mjs`: offline tests for the form parity rules
+  and their CLI exit codes.
+- `test/audit-plugin.test.mjs`: offline tests for the plugin audit rules, JSON
+  shape, git dist freshness and usage errors.
 - `npm test`: runs the validator and the tests.
 
 Run `npm install` once, then `npm test` before every commit or pull request.

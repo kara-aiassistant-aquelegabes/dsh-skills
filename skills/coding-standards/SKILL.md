@@ -198,6 +198,10 @@ touches.
 | [references/testing-and-review.md](references/testing-and-review.md) | Tests, code smells and the review checklist |
 | [UPSTREAM.md](UPSTREAM.md) | Provenance, license and what changed from the source skill |
 
+For a DSH plugin, `dsh-plugin-standards` ships its
+`scripts/audit-plugin.mjs`, which runs the mechanically checkable rules from
+both skills in one pass and names the source skill of each finding.
+
 ## When this skill fails
 
 A failed use of this skill is a maintenance input. When a run hits an error,
