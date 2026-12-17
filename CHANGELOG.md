@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0 - 2026-12-17
+
+### Added
+
+- `dsh-plugin-standards` loads `coding-standards` as its required code baseline
+  through the `skill` tool, with a fallback when the companion is not
+  installed, and both skills cross-reference each other.
+- Precedence rules: `coding-standards` is the shared floor for language and
+  project conventions, `dsh-plugin-standards` owns DSH browser UI, user
+  settings stay in the Host Config schema, and the JavaScript assets and
+  lazy-CJS clients keep their concrete constraint against a TypeScript port.
+- One combined compliance pass: violations from both skills are listed in one
+  `ask_user_question` outside an active edit task and fixed together inside
+  one, while product-choice questions such as panel visibility stay separate.
+
+### Changed
+
+- `dsh-plugin-standards` and `coding-standards` use the same "active edit task"
+  term and definition.
+- Completion checks and the skill failure loop include the companion skill;
+  `README.md` installs both skills together and `AGENTS.md` records the
+  cross-skill reference rule.
+
 ## 0.5.0 - 2026-12-17
 
 ### Added
