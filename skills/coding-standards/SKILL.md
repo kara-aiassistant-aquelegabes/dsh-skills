@@ -23,8 +23,8 @@ Paths below are relative to this skill's directory.
 - Handle errors where they happen and preserve the cause. Do not swallow
   them.
 - Prefer TypeScript. Never use `any`.
-- Keep hand-written source files at or below 400 lines, with 200 to 350 as
-  the target.
+- Keep hand-written source and test files at or below 400 lines, with 200 to
+  350 as the target.
 - Keep immutable, non-user-managed configuration in `config.json`; declare
   user-managed configuration in a typed `config.ts` or `config.js` module.
 - Keep an `AGENTS.md` function index in every folder that crosses the index
@@ -38,13 +38,16 @@ Paths below are relative to this skill's directory.
 
 ### File length
 
-A hand-written source file never exceeds 400 physical lines. The target is
-200 to 350 lines. When a file is above 400, split it along responsibility
-boundaries before adding code. Count the result with `wc -l`; do not
-compress lines to fit.
+A hand-written source file never exceeds 400 physical lines. Hand-written
+test code counts as source code: test files, harnesses, helpers and case
+modules follow the same ceiling. The target is 200 to 350 lines. When a file
+is above 400, split it along responsibility boundaries before adding code.
+Count the result with `wc -l`; do not compress lines to fit.
 
-Exempt: generated code, vendored third-party code, minified assets,
-lockfiles, snapshots and test fixtures, and data or configuration JSON.
+Only fixture data (JSON, JSONL and snapshots), generated output, vendored
+third-party code, minified assets, lockfiles, and data or configuration JSON
+are exempt. Test code is not exempt; split a large suite following
+[references/testing-and-review.md](references/testing-and-review.md).
 
 ### TypeScript over JavaScript
 
@@ -108,8 +111,9 @@ user settings.
 ### Per-folder AGENTS.md index
 
 Create an `AGENTS.md` in a folder when it holds two or more source files or
-any source file above 200 lines. The file carries a function index so an
-agent can find a symbol without reading every file.
+any source file above 200 lines. Test folders follow the same threshold:
+hand-written test modules count as source files. The file carries a function
+index so an agent can find a symbol without reading every file.
 
 One table per source file, for example:
 
@@ -118,11 +122,13 @@ One table per source file, for example:
 | `login` | 12-48 | `email: string, password: string` | Verifies credentials and returns a session token. |
 
 Include every named function, exported or internal, named arrow functions,
-and class methods. Exclude anonymous callbacks. Lines are 1-based and include
-both ends. The description is one sentence. Update the index in the same
-change when a function is added, removed, or renamed, or when its signature or
-line range moves, and check the numbers against the final file. DSH loads
-`AGENTS.md` automatically, so keep it short.
+and class methods. Exclude anonymous callbacks. Every named test helper gets
+a row, including nested functions, returned function expressions and
+object-literal stubs, so give each helper a leading summary comment. Lines are
+1-based and include both ends. The description is one sentence. Update the
+index in the same change when a function is added, removed, or renamed, or
+when its signature or line range moves, and check the numbers against the
+final file. DSH loads `AGENTS.md` automatically, so keep it short.
 
 Generate or refresh the index with the bundled script instead of writing the
 tables by hand:

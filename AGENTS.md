@@ -86,6 +86,8 @@ repository root.
 - `test/components.test.mjs`: offline tests for the component filter helpers.
 - `test/agents-index.test.mjs`: offline tests for the `AGENTS.md` index
   generator and its CLI.
+- `test/agents-index-cli.test.mjs`: offline tests for TypeScript resolution
+  from an installed skill copy.
 - `npm test`: runs the validator and the tests.
 
 Run `npm install` once, then `npm test` before every commit or pull request.
