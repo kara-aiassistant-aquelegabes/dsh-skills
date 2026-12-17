@@ -9,6 +9,7 @@ body:
       label: Skill
       options:
         - dsh-plugin-standards
+        - coding-standards
     validations:
       required: true
   - type: textarea

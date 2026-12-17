@@ -9,6 +9,7 @@ references, helpers, and copyable components an agent needs to apply it.
 | Skill | Problem it solves |
 |---|---|
 | [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, and sidebar pages without a way back to settings. This skill sets the compliance and visibility review scenarios, settings, component, panel action, sidebar, and localization rules, lists the native components to reuse, and supplies the missing components. |
+| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, tunable constants stay inline instead of in `config.json`, and growing folders have no function index, so finding one function means reading a whole file. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, configuration and `AGENTS.md` indexes, and the behaviour for reading and editing out-of-standard code. |
 
 ## Installing
 
