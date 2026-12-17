@@ -1,0 +1,162 @@
+---
+name: coding-standards
+description: Use when starting a new project or module, writing, reviewing, or refactoring code, or enforcing naming, readability, immutability, error handling, file size, TypeScript, config.json, and per-folder AGENTS.md index conventions.
+---
+
+# Coding standards
+
+Baseline conventions for code in any project. Project rules, compiler and
+linter configuration, and explicit user instructions win over this skill.
+When a framework-specific skill applies, use it for the framework details;
+this skill is the shared floor.
+
+## Rules at a glance
+
+- Name variables and functions for what they hold or do.
+- Keep functions small, single-purpose, and flat. Prefer early returns.
+- Treat data as immutable by default.
+- Handle errors where they happen and preserve the cause. Do not swallow
+  them.
+- Prefer TypeScript. Never use `any`.
+- Keep hand-written source files at or below 400 lines, with 200 to 350 as
+  the target.
+- Move many constants or settings into `config.json`.
+- Keep an `AGENTS.md` function index in every folder that crosses the index
+  threshold.
+- Comments explain why. JSDoc documents public APIs.
+- Tests follow arrange, act, assert and have descriptive names.
+
+## House rules
+
+### File length
+
+A hand-written source file never exceeds 400 physical lines. The target is
+200 to 350 lines. When a file is above 400, split it along responsibility
+boundaries before adding code. Count the result with `wc -l`; do not
+compress lines to fit.
+
+Exempt: generated code, vendored third-party code, minified assets,
+lockfiles, snapshots and test fixtures, and data or configuration JSON.
+
+### TypeScript over JavaScript
+
+Write new source in `.ts` or `.tsx` when the project uses TypeScript or is
+new.
+
+In a TypeScript project:
+
+- Never use `any`. Use `unknown` and narrow it.
+- Port a `.js` or `.jsx` file you touch to TypeScript in the same change.
+- Keep `strict` on when the compiler supports it.
+
+In a JavaScript-only project:
+
+- First check whether a TypeScript port is viable: runtime, bundler or build
+  step, `tsconfig.json`, Node version, and types for the dependencies.
+- State what would need to change and ask with `ask_user_question` whether
+  the user wants the port. Do not migrate a JavaScript-only project on your
+  own, even inside an active edit task.
+- When the port is not viable, name the concrete blocker and stay in
+  JavaScript. Do not add a build step to make it viable without the user
+  agreeing to that step.
+
+### config.json
+
+Move values out of a source file into a `config.json` at the project or
+module root when the file contains any of:
+
+- five or more tunable constants;
+- a value that changes by environment (URLs, timeouts, limits, feature
+  flags);
+- a value duplicated in two or more files.
+
+Read the file through one typed loader that validates the values once at
+startup; the rest of the code imports the typed object. Keep secrets in
+environment variables or a vault, never in `config.json`. Constants tied to
+an algorithm or domain (for example `Math.PI / 180`) stay in the code.
+Loader and examples: [references/file-and-config.md](references/file-and-config.md).
+
+### Per-folder AGENTS.md index
+
+Create an `AGENTS.md` in a folder when it holds two or more source files or
+any source file above 200 lines. The file carries a function index so an
+agent can find a symbol without reading every file.
+
+One table per source file, for example:
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `login` | 12-48 | `email: string, password: string` | Verifies credentials and returns a session token. |
+
+Include every named function, exported or internal, named arrow functions,
+and class methods as `Class.method`. Exclude anonymous callbacks. Lines are
+1-based and include both ends. The description is one sentence. Update the
+index in the same change when a function is added, removed, or renamed, or
+when its signature or line range moves, and check the numbers against the
+final file. DSH loads `AGENTS.md` automatically, so keep it short. Format
+and worked example: [references/agents-index.md](references/agents-index.md).
+
+## Working with non-compliant code
+
+An active edit task is a request whose expected result is code changes:
+creating a module, adding a feature, fixing a bug, refactoring, or changing
+behavior. A question, an explanation, a review with no requested change, or
+an audit is not an active edit task.
+
+### Compliance found while reading
+
+- Outside an active edit task, do not modify non-compliant code before
+  asking. Use `ask_user_question` once for the reading pass that found the
+  violations. Name each file, the rule it breaks, and the proposed
+  correction, and offer to port the code now or leave it unchanged. When the
+  project is JavaScript-only and a TypeScript port is viable, include that
+  offer in the same question.
+- After the user declines, leave that code unchanged and do not ask again
+  for the same file unless the user starts work on it.
+
+### Existing code in an active edit task
+
+- Bring existing violations in the files the task reads or touches into
+  compliance in the same change. Do not ask permission: split files above
+  400 lines, extract `config.json`, create or update the `AGENTS.md` index,
+  port `.js` files in a TypeScript project, and fix naming, type,
+  immutability, and error-handling violations. Preserve behavior, run the
+  tests, and report the portability work in the summary.
+- The exception is a JavaScript-only project moving to TypeScript. That
+  changes the toolchain and the build, so check feasibility and ask with
+  `ask_user_question` even during an active edit task.
+- An explicit instruction to leave a part unchanged wins over the automatic
+  port. Do not scan files the task did not open.
+- When the port needs a product choice, such as where the `config.json`
+  belongs, ask for that choice. Ask about the choice, not permission to
+  follow the rule.
+
+## Where the details live
+
+| Reference | Load when |
+| --- | --- |
+| [references/typescript-javascript.md](references/typescript-javascript.md) | Naming, immutability, error handling, async code, type safety, comments and JSDoc |
+| [references/react.md](references/react.md) | React components, hooks, state, conditional rendering, memoization and lazy loading |
+| [references/api-design.md](references/api-design.md) | REST routes, response shape, input validation and database queries |
+| [references/file-and-config.md](references/file-and-config.md) | Splitting oversized files, `config.json` and its typed loader, project layout and file names |
+| [references/agents-index.md](references/agents-index.md) | Creating or updating the per-folder `AGENTS.md` function index |
+| [references/testing-and-review.md](references/testing-and-review.md) | Tests, code smells and the review checklist |
+| [UPSTREAM.md](UPSTREAM.md) | Provenance, license and what changed from the source skill |
+
+## When this skill fails
+
+A failed use of this skill is a maintenance input. When a run hits an error,
+a user correction, or a wrong tool call while following this skill:
+
+- If `learning_log` is available, record one entry per distinct lesson before
+  closing the task. Include the skill name, what was attempted, the exact
+  error or correction, the expected result, and the suggested fix. Never paste
+  secrets or private data.
+- In a maintainer clone of this repository, update the affected files in the
+  same workflow: guidance in `SKILL.md` or `references/`, the root
+  `AGENTS.md` index, and any mechanical test. Run `npm test` and follow the
+  repository issue and pull request flow.
+- Outside the repository, tell the user what failed and point them to the
+  feedback form at
+  https://github.com/kara-aiassistant-aquelegabes/dsh-skills/issues/new/choose.
+  Do not open a public issue without their consent.

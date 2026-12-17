@@ -1,0 +1,124 @@
+# File structure and configuration
+
+## File length
+
+A hand-written source file has a ceiling of 400 physical lines and a target
+of 200 to 350 lines. A file that reaches the ceiling is split by
+responsibility, not by cutting the code into arbitrary pieces.
+
+Signs that the split is overdue:
+
+- the file has two or more reasons to change;
+- one function or class owns most of the file;
+- constants or types at the top are used by only part of the file;
+- tests for the file are hard to name because it does too much.
+
+Split by extracting a module that owns one concern: a validator, a client,
+a type module, a formatter, a hook. Keep the public exports used by callers
+in the original file when that avoids touching every import, or update the
+imports in the same change. Never count lines by joining statements or
+moving code into a long one-liner; the count is `wc -l` on the final file.
+
+The ceiling does not apply to generated code, vendored third-party code,
+minified assets, lockfiles, snapshots, test fixtures, or data and
+configuration JSON.
+
+## config.json
+
+When a source file holds five or more tunable constants, a value that
+changes by environment, or a value duplicated in another file, move the
+values into a `config.json` at the project or module root.
+
+```json
+{
+  "retryLimit": 3,
+  "apiTimeoutMs": 5000,
+  "maxBatch": 100
+}
+```
+
+Put a single typed loader next to it. The loader validates the values once
+at startup, so every caller receives the typed object and a bad edit fails
+fast instead of surfacing halfway through a request.
+
+```typescript
+// config.ts
+import raw from './config.json' with { type: 'json' }
+
+export interface AppConfig {
+  readonly retryLimit: number
+  readonly apiTimeoutMs: number
+  readonly maxBatch: number
+}
+
+function parseConfig(value: unknown): AppConfig {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('config.json must be an object')
+  }
+
+  const record = value as Record<string, unknown>
+  const retryLimit = Number(record.retryLimit)
+  const apiTimeoutMs = Number(record.apiTimeoutMs)
+  const maxBatch = Number(record.maxBatch)
+
+  if (!Number.isInteger(retryLimit) || retryLimit < 1) {
+    throw new Error('config.json: retryLimit must be a positive integer')
+  }
+  if (!Number.isFinite(apiTimeoutMs) || apiTimeoutMs < 0) {
+    throw new Error('config.json: apiTimeoutMs must be a non-negative number')
+  }
+  if (!Number.isInteger(maxBatch) || maxBatch < 1) {
+    throw new Error('config.json: maxBatch must be a positive integer')
+  }
+
+  return { retryLimit, apiTimeoutMs, maxBatch }
+}
+
+export const config: AppConfig = parseConfig(raw)
+```
+
+Import `config` from the loader; do not read `config.json` directly in the
+modules. A browser project that cannot use import attributes can build the
+same object from a validated default export.
+
+Keep secrets and credentials out of `config.json`. They belong in
+environment variables or a vault. Keep constants tied to an algorithm or
+domain in the code, such as `const DEGREES_TO_RADIANS = Math.PI / 180`.
+
+One config file per project is the default. A module that has values only
+it uses may have its own `config.json` next to it, read through the same
+kind of typed loader.
+
+## Project layout
+
+Group code by what it does. A small front-end project usually starts like
+this:
+
+```text
+src/
+  app/             # Routes and pages
+  components/      # Reusable components
+    ui/            # Generic interface pieces
+    forms/         # Form components
+    layouts/       # Page layouts
+  hooks/           # Custom hooks
+  lib/             # Utilities and clients
+    api/           # API clients
+    utils/         # Pure helpers
+  types/           # Shared types
+  styles/          # Global styles
+```
+
+The names follow the role of the file:
+
+```text
+components/Button.tsx        # PascalCase for components
+hooks/useAuth.ts             # camelCase with the use prefix
+lib/formatDate.ts            # camelCase for utilities
+types/market.types.ts        # camelCase with the .types suffix
+config.json                  # lowercase, project or module root
+AGENTS.md                    # folder function index
+```
+
+Match the project's existing layout when it differs. Do not create a second
+convention inside the same repository.
