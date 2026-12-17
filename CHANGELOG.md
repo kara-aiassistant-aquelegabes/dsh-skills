@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.8.0 - 2026-12-17
+
+### Added
+
+- `dsh-plugin-standards/scripts/build-client.mjs` bundles a TypeScript client
+  entry with esbuild, wraps it in the lazy-CJS `window.__ModuleLoader__.load`
+  registration, verifies that configured externals stay external, and compares
+  the committed output with `--check`.
+- `dsh-plugin-standards/scripts/check-form-schema.mjs` compares client
+  `FIELDS`, `TABS` and `SECTIONS` metadata with the Host `Config` schema,
+  volatile paths, bounds, defaults and the four locale dictionaries.
+- `dsh-plugin-standards/scripts/audit-plugin.mjs` runs the mechanically
+  checkable rules of both skills in one pass: file length, `any`, AGENTS.md
+  indexes, locale ids and key parity, raw controls and native atoms, config
+  split, package files and committed `dist/` freshness. Text and `--json`
+  output include the source skill of each finding.
+- `dsh-plugin-standards` references for TypeScript builds and CI
+  (`references/build-and-ci.md`) and live reload (`references/live-reload.md`),
+  covering the four tsconfig roles, committed `dist/` versus `prepare` and
+  `allowBuilds`, pinned peer devDependencies, lockfile hygiene, entry-path
+  changes, mount-record verification, logger buffer inspection and `ctx.logger`
+  shape.
+- `agents-index.mjs` accepts `--typescript <path>` and
+  `AGENTS_INDEX_TYPESCRIPT`, searches sibling `dsh-skills` clones, and prints
+  the exact working command when TypeScript resolution fails.
+
+### Changed
+
+- `agents-index` now reads leading comments above object-property function
+  expressions and returned named function expressions, so object-literal stubs
+  and returned factory helpers receive descriptions.
+- `coding-standards` states that hand-written test code counts toward the
+  400-line ceiling and the per-folder `AGENTS.md` index, and documents the test
+  suite split pattern.
+- `dsh-plugin-standards` loads the client bundling, form schema, audit, build
+  and live-reload references in its rules and completion checks, and
+  `coding-standards` cross-references the build and audit helpers.
+
 ## 0.7.0 - 2026-12-17
 
 ### Added

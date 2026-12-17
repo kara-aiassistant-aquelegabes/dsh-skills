@@ -35,9 +35,11 @@ Two DSH constraints need a decision when `coding-standards` applies:
 - The files under `assets/` are plain ES modules with no imports and no JSX,
   and stay JavaScript. A hand-written lazy-CJS client loaded through
   `window.__ModuleLoader__.load` with no bundler is a concrete blocker for a
-  TypeScript port. Apply the TypeScript feasibility check from
-  `coding-standards`, name that blocker, and stay in JavaScript when the port
-  is not viable.
+  TypeScript port; the skill ships `scripts/build-client.mjs` to lift it by
+  bundling a TypeScript entry into the same registration, as described in
+  [references/client-bundling.md](references/client-bundling.md). Apply the
+  TypeScript feasibility check from `coding-standards`, name the blocker, and
+  stay in JavaScript when the port is not viable.
 
 If the catalog does not list `coding-standards`, continue with this skill and
 say in the summary that the baseline skill was not installed.
