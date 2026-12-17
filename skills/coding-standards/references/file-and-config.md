@@ -25,9 +25,11 @@ configuration JSON.
 
 ## config.json
 
-When a source file holds five or more tunable constants, a value that
-changes by environment, or a value duplicated in another file, move the
-values into a `config.json` at the project or module root.
+`config.json` holds immutable configuration that users do not manage at
+runtime: defaults, limits, mapping tables and other values fixed by the build
+or deployment. When a source file holds five or more tunable constants, a
+value set by the deployment environment, or a value duplicated in another
+file, move the values into a `config.json` at the project or module root.
 
 ```json
 {
@@ -42,7 +44,7 @@ at startup, so every caller receives the typed object and a bad edit fails
 fast instead of surfacing halfway through a request.
 
 ```typescript
-// config.ts
+// config-loader.ts
 import raw from './config.json' with { type: 'json' }
 
 export interface AppConfig {
@@ -89,6 +91,40 @@ One config file per project is the default. A module that has values only
 it uses may have its own `config.json` next to it, read through the same
 kind of typed loader.
 
+## config.ts and config.js
+
+For configuration the user manages at runtime, use a typed configuration
+module: `config.ts` in TypeScript or `config.js` in JavaScript. The module
+declares the schema, defaults, validation and types. The host's settings,
+profile or configuration layer supplies the user's values, validated once
+before use. The user changes settings through that layer, never by editing
+the module, and the module is not a second store.
+
+In DSH plugins this pattern is supported and already used: plugins export the
+`Config` schema from their `config.ts` or `config.js` module, the Host settings
+service renders those fields and supplies the values, and volatile fields
+apply without remounting the plugin. `dsh-plugin-standards` owns the settings
+page and volatile-field rules. A DSH plugin config module looks like this:
+
+```typescript
+// config.ts
+import Schema from '@deepseek-ai/schemastery'
+
+export const Config = Schema.object({
+  refreshSeconds: Schema.number()
+    .min(10)
+    .max(3600)
+    .default(60)
+    .description('Panel refresh interval in seconds.')
+    .volatile(),
+})
+```
+
+A project outside DSH uses the same split with its own schema validator and
+settings layer: code declares and validates the shape, user values come from
+the settings store, and `config.json` keeps only values that are not user
+settings.
+
 ## Project layout
 
 Group code by what it does. A small front-end project usually starts like
@@ -116,7 +152,8 @@ components/Button.tsx        # PascalCase for components
 hooks/useAuth.ts             # camelCase with the use prefix
 lib/formatDate.ts            # camelCase for utilities
 types/market.types.ts        # camelCase with the .types suffix
-config.json                  # lowercase, project or module root
+config.json                  # immutable, non-user-managed configuration
+config.ts                    # user-managed configuration schema (or config.js)
 AGENTS.md                    # folder function index
 ```
 

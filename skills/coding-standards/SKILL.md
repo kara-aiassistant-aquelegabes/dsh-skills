@@ -1,6 +1,6 @@
 ---
 name: coding-standards
-description: Use when starting a new project or module, writing, reviewing, or refactoring code, or enforcing naming, readability, immutability, error handling, file size, TypeScript, config.json, and per-folder AGENTS.md index conventions.
+description: Use when starting a new project or module, writing, reviewing, or refactoring code, or enforcing naming, readability, immutability, error handling, file size, TypeScript, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions.
 ---
 
 # Coding standards
@@ -13,6 +13,8 @@ this skill is the shared floor.
 For a DSH plugin's browser UI, use `dsh-plugin-standards` alongside this
 skill; its UI rules sit on top of this floor.
 
+Paths below are relative to this skill's directory.
+
 ## Rules at a glance
 
 - Name variables and functions for what they hold or do.
@@ -23,9 +25,10 @@ skill; its UI rules sit on top of this floor.
 - Prefer TypeScript. Never use `any`.
 - Keep hand-written source files at or below 400 lines, with 200 to 350 as
   the target.
-- Move many constants or settings into `config.json`.
+- Keep immutable, non-user-managed configuration in `config.json`; declare
+  user-managed configuration in a typed `config.ts` or `config.js` module.
 - Keep an `AGENTS.md` function index in every folder that crosses the index
-  threshold.
+  threshold; generate it with the bundled script.
 - Comments explain why. JSDoc documents public APIs.
 - Tests follow arrange, act, assert and have descriptive names.
 - When another applicable skill also sets rules for the same code, apply both
@@ -67,8 +70,10 @@ In a JavaScript-only project:
 
 ### config.json
 
-Move values out of a source file into a `config.json` at the project or
-module root when the file contains any of:
+`config.json` holds immutable configuration that users do not manage at
+runtime: defaults, limits, mapping tables and other values fixed by the build
+or deployment. Move values out of a source file into a `config.json` at the
+project or module root when the file contains any of:
 
 - five or more tunable constants;
 - a value that changes by environment (URLs, timeouts, limits, feature
@@ -80,6 +85,25 @@ startup; the rest of the code imports the typed object. Keep secrets in
 environment variables or a vault, never in `config.json`. Constants tied to
 an algorithm or domain (for example `Math.PI / 180`) stay in the code.
 Loader and examples: [references/file-and-config.md](references/file-and-config.md).
+
+If a user changes a value through the host's settings, profile or configuration
+layer, it does not belong in `config.json`. Declare it in a config module
+instead.
+
+### config.ts and config.js
+
+For configuration a user manages at runtime, use a typed configuration module:
+`config.ts` in TypeScript, `config.js` in JavaScript. The module declares the
+schema, defaults, validation and types; the runtime loads the user's values
+from the host's settings, profile or configuration layer and validates them
+before use. The user changes settings through that layer, never by editing the
+module, and the module is not a second store.
+
+This works in DSH plugins: the plugin's `config.ts` or `config.js` exports the
+`Config` schema (schemastery), the Host settings service renders the fields and
+supplies the values, and `dsh-plugin-standards` covers the settings page and
+volatile-field rules. Keep `config.json` for immutable values that are not
+user settings.
 
 ### Per-folder AGENTS.md index
 
@@ -94,12 +118,25 @@ One table per source file, for example:
 | `login` | 12-48 | `email: string, password: string` | Verifies credentials and returns a session token. |
 
 Include every named function, exported or internal, named arrow functions,
-and class methods as `Class.method`. Exclude anonymous callbacks. Lines are
-1-based and include both ends. The description is one sentence. Update the
-index in the same change when a function is added, removed, or renamed, or
-when its signature or line range moves, and check the numbers against the
-final file. DSH loads `AGENTS.md` automatically, so keep it short. Format
-and worked example: [references/agents-index.md](references/agents-index.md).
+and class methods. Exclude anonymous callbacks. Lines are 1-based and include
+both ends. The description is one sentence. Update the index in the same
+change when a function is added, removed, or renamed, or when its signature or
+line range moves, and check the numbers against the final file. DSH loads
+`AGENTS.md` automatically, so keep it short.
+
+Generate or refresh the index with the bundled script instead of writing the
+tables by hand:
+
+```sh
+node <skill-directory>/scripts/agents-index.mjs <folder> --write
+node <skill-directory>/scripts/agents-index.mjs <folder> --check
+```
+
+The script scans JavaScript and TypeScript files, preserves manual notes, and
+keeps descriptions already in the table. When it reports a missing
+description, add a leading summary comment or edit the description in
+`AGENTS.md` and run it again. Format, flags and limitations:
+[references/agents-index.md](references/agents-index.md).
 
 ## Working with non-compliant code
 
@@ -129,16 +166,17 @@ touches.
 
 - Bring existing violations in the files the task reads or touches into
   compliance in the same change. Do not ask permission: split files above
-  400 lines, extract `config.json`, create or update the `AGENTS.md` index,
-  port `.js` files in a TypeScript project, and fix naming, type,
-  immutability, and error-handling violations. Preserve behavior, run the
-  tests, and report the portability work in the summary.
+  400 lines, extract immutable configuration into `config.json`, move
+  user-managed settings into the project's typed config module, create or
+  update the `AGENTS.md` index, port `.js` files in a TypeScript project, and
+  fix naming, type, immutability, and error-handling violations. Preserve
+  behavior, run the tests, and report the portability work in the summary.
 - The exception is a JavaScript-only project moving to TypeScript. That
   changes the toolchain and the build, so check feasibility and ask with
   `ask_user_question` even during an active edit task.
 - An explicit instruction to leave a part unchanged wins over the automatic
   port. Do not scan files the task did not open.
-- When the port needs a product choice, such as where the `config.json`
+- When the port needs a product choice, such as where the configuration file
   belongs, ask for that choice. Ask about the choice, not permission to
   follow the rule.
 
@@ -149,8 +187,8 @@ touches.
 | [references/typescript-javascript.md](references/typescript-javascript.md) | Naming, immutability, error handling, async code, type safety, comments and JSDoc |
 | [references/react.md](references/react.md) | React components, hooks, state, conditional rendering, memoization and lazy loading |
 | [references/api-design.md](references/api-design.md) | REST routes, response shape, input validation and database queries |
-| [references/file-and-config.md](references/file-and-config.md) | Splitting oversized files, `config.json` and its typed loader, project layout and file names |
-| [references/agents-index.md](references/agents-index.md) | Creating or updating the per-folder `AGENTS.md` function index |
+| [references/file-and-config.md](references/file-and-config.md) | Splitting oversized files, `config.json`, `config.ts`/`config.js`, typed loaders, project layout and file names |
+| [references/agents-index.md](references/agents-index.md) | Generating, creating or updating the per-folder `AGENTS.md` function index |
 | [references/testing-and-review.md](references/testing-and-review.md) | Tests, code smells and the review checklist |
 | [UPSTREAM.md](UPSTREAM.md) | Provenance, license and what changed from the source skill |
 

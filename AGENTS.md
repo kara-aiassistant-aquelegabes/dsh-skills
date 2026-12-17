@@ -25,7 +25,7 @@ repository root.
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
 | `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 7 references, 4 assets |
-| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, config.json, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 6 references, 1 upstream note |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 6 references, 1 upstream note, 3 scripts |
 
 ### dsh-plugin-standards tools
 
@@ -62,14 +62,20 @@ repository root.
 - `skills/coding-standards/references/api-design.md`: REST conventions,
   response shape, input validation and database queries.
 - `skills/coding-standards/references/file-and-config.md`: splitting
-  oversized files, `config.json`, its typed loader, project layout and file
-  names.
+  oversized files, `config.json` and `config.ts`/`config.js`, typed loaders,
+  project layout and file names.
 - `skills/coding-standards/references/agents-index.md`: per-folder
-  `AGENTS.md` index format, example and maintenance.
+  `AGENTS.md` index generator, format, example and maintenance.
 - `skills/coding-standards/references/testing-and-review.md`: test
   structure, code smells and the review checklist.
 - `skills/coding-standards/UPSTREAM.md`: source, pinned commit, license and
   what changed from the upstream skill.
+- `skills/coding-standards/scripts/agents-index.mjs`: CLI that generates and
+  checks per-folder `AGENTS.md` indexes from JavaScript and TypeScript files.
+- `skills/coding-standards/scripts/agents-index/parse.mjs`: AST extraction of
+  functions, line ranges, parameters and comment descriptions.
+- `skills/coding-standards/scripts/agents-index/markdown.mjs`: table
+  rendering, escaping, description reuse and managed-block updates.
 
 ## Shared tools
 
@@ -78,9 +84,11 @@ repository root.
   template.
 - `test/check-skills.test.mjs`: offline tests for the validator.
 - `test/components.test.mjs`: offline tests for the component filter helpers.
+- `test/agents-index.test.mjs`: offline tests for the `AGENTS.md` index
+  generator and its CLI.
 - `npm test`: runs the validator and the tests.
 
-Run `npm test` before every commit or pull request.
+Run `npm install` once, then `npm test` before every commit or pull request.
 
 ## Rules for adding or changing a skill
 
@@ -136,5 +144,6 @@ issue as a trigger of the same loop.
 ## Validation
 
 ```sh
+npm install
 npm test
 ```

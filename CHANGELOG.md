@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0 - 2026-12-17
+
+### Added
+
+- `coding-standards/scripts/agents-index.mjs` generates and checks the
+  per-folder `AGENTS.md` function index from TypeScript, TSX, JavaScript and
+  JSX files. It extracts function names, line ranges and parameters from the
+  TypeScript compiler API, preserves manual notes and descriptions, and writes
+  a managed block.
+- `--check` reports drift, parse errors and missing descriptions without
+  writing. Missing descriptions become a TODO and fail the run until the
+  comment or table cell is filled.
+- Offline tests, the `typescript` dev dependency, `package-lock.json`, and an
+  `npm ci` step in CI.
+
+### Changed
+
+- The `config.json` rule now covers immutable, non-user-managed configuration.
+  User-managed settings belong in a typed `config.ts`/`config.js` module; the
+  DSH plugin pattern with a `Config` schema and the Host settings service was
+  verified and documented.
+- The per-folder index rule mandates the generator script, and the
+  `coding-standards` reference, README, AGENTS.md and companion note document
+  the new flags, description sources and limitations.
+
 ## 0.6.0 - 2026-12-17
 
 ### Added
