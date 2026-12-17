@@ -84,6 +84,70 @@ test('generates a TypeScript index and reports missing descriptions', () => {
   assert.match(index, /\| `Store\.set size` \| 22-22 \| `value: number` \|/u)
 })
 
+test('reads comments above object property and returned function expressions', () => {
+  const root = fixture({
+    'helpers/factory.ts': [
+      '/** Builds helper functions. */',
+      'export function buildHelpers() {',
+      '  /** Stub for the segmented tabs atom. */',
+      '  const tabs = {',
+      '    /** Stub for SegmentedTabs. */',
+      '    SegmentedTabs: function SegmentedTabs() {',
+      '      return null',
+      '    },',
+      '    /** Stub for ResizableLog. */',
+      '    ResizableLog: function ResizableLog() {',
+      '      return null',
+      '    },',
+      '    /** Shorthand method stays excluded. */',
+      '    render() {',
+      '      return null',
+      '    },',
+      '  }',
+      '  return tabs',
+      '}',
+      '',
+      '/** Creates a recorder. */',
+      'export function makeRecorder() {',
+      '  /** Appends one record. */',
+      '  return function record(value: string): string {',
+      '    return value',
+      '  }',
+      '}',
+      '',
+      '/** Creates a request handler. */',
+      'export function createRouteHandler() {',
+      '  /** Handles one request. */',
+      '  return async function handler(request: string): Promise<string> {',
+      '    return request',
+      '  }',
+      '}',
+      '',
+      '/** Creates a wrapped value. */',
+      'export function makeWrapped() {',
+      '  /** Wraps a number. */',
+      '  return (function wrap(value: number): number {',
+      '    return value',
+      '  })',
+      '}',
+      '',
+    ].join('\n'),
+  })
+
+  const result = run(root, ['--write', 'helpers'])
+  assert.equal(result.status, 0)
+  const index = read(root, 'helpers/AGENTS.md')
+  assert.match(index, /\| `buildHelpers\.SegmentedTabs` \| 6-8 \| none \| Stub for SegmentedTabs\. \|/u)
+  assert.match(index, /\| `buildHelpers\.ResizableLog` \| 10-12 \| none \| Stub for ResizableLog\. \|/u)
+  assert.match(index, /\| `makeRecorder\.record` \| 24-26 \| `value: string` \| Appends one record\. \|/u)
+  assert.match(
+    index,
+    /\| `createRouteHandler\.handler` \| 32-34 \| `request: string` \| Handles one request\. \|/u,
+  )
+  assert.match(index, /\| `makeWrapped\.wrap` \| 40-42 \| `value: number` \| Wraps a number\. \|/u)
+  assert.doesNotMatch(index, /render/u)
+})
+
 test('preserves notes and descriptions while updating line ranges', () => {
   const root = fixture({
     'src/alpha.ts': 'export function alpha() {\n  return 1\n}\n',

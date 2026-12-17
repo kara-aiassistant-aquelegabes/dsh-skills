@@ -89,7 +89,7 @@ function visit(node, scope, context) {
         paramsNode: node,
         startNode: node,
         endNode: node,
-        commentNode: node,
+        commentNode: functionExpressionAnchor(node, context),
       })
       visit(node.body, [...scope, name], context)
     } else {
@@ -106,6 +106,22 @@ function visit(node, scope, context) {
   }
 
   ts.forEachChild(node, (child) => visit(child, scope, context))
+}
+
+function functionExpressionAnchor(node, context) {
+  const { ts } = context
+  let expression = node
+  while (expression.parent && ts.isParenthesizedExpression(expression.parent)) {
+    expression = expression.parent
+  }
+  const parent = expression.parent
+  if (parent && ts.isPropertyAssignment(parent) && parent.initializer === expression) {
+    return parent
+  }
+  if (parent && ts.isReturnStatement(parent) && parent.expression === expression) {
+    return parent
+  }
+  return node
 }
 
 function visitClass(node, scope, classScope, context) {

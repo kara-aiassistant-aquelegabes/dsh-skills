@@ -11,10 +11,11 @@ import {
   updateAgentsContent,
 } from './agents-index/markdown.mjs'
 
-const HERE = path.dirname(fileURLToPath(import.meta.url))
+const SCRIPT = fileURLToPath(import.meta.url)
+const HERE = path.dirname(SCRIPT)
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'])
 const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'vendor'])
-const USAGE = `Usage: node agents-index.mjs --write|--check [--recursive] <folder>...
+const USAGE = `Usage: node agents-index.mjs --write|--check [--recursive] [--typescript <path>] <folder>...
 
 Generate or check per-folder AGENTS.md function indexes.
 
@@ -22,7 +23,19 @@ Options:
   --write      Create or update AGENTS.md files
   --check      Report drift and missing descriptions without writing
   --recursive  Process subfolders that qualify or already have an index
+  --typescript <path>
+               Directory with the typescript compiler API: a project
+               directory, a node_modules directory, or the typescript package
+               directory. Overrides AGENTS_INDEX_TYPESCRIPT and automatic
+               resolution.
   --help       Show this message
+
+Environment:
+  AGENTS_INDEX_TYPESCRIPT  Same as --typescript when the flag is absent.
+
+Without an explicit path, typescript is resolved from the target folders, the
+current directory, this skill checkout, then sibling dsh-skills clones found
+under the target or current-directory ancestors.
 
 Exit codes: 0 success, 1 drift/parse/missing description, 2 usage or environment error.`
 
@@ -43,7 +56,7 @@ function main(argv) {
 
   try {
     const folders = collectFolders(options.paths, options.recursive)
-    const typescript = loadTypeScript(options.paths)
+    const typescript = loadTypeScript(options.paths, options)
     return run(folders, options, typescript)
   } catch (error) {
     console.error(`agents-index: ${error.message}`)
@@ -52,13 +65,19 @@ function main(argv) {
 }
 
 function parseArgs(argv) {
-  const options = { write: false, check: false, recursive: false, help: false, paths: [] }
-  for (const argument of argv) {
+  const options = { write: false, check: false, recursive: false, help: false, paths: [], typescript: null }
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index]
     if (argument === '--write') options.write = true
     else if (argument === '--check') options.check = true
     else if (argument === '--recursive') options.recursive = true
     else if (argument === '--help' || argument === '-h') options.help = true
-    else if (argument.startsWith('-')) throw new Error(`unknown option ${argument}`)
+    else if (argument === '--typescript' || argument.startsWith('--typescript=')) {
+      const value = argument === '--typescript' ? argv[index + 1] : argument.slice('--typescript='.length)
+      if (!value || value.startsWith('-')) throw new Error('--typescript requires a path')
+      options.typescript = value
+      if (argument === '--typescript') index += 1
+    } else if (argument.startsWith('-')) throw new Error(`unknown option ${argument}`)
     else options.paths.push(argument)
   }
   if (options.help) return options
@@ -100,23 +119,134 @@ function collectSubfolders(directory, folders) {
   }
 }
 
-function loadTypeScript(targetPaths) {
+function loadTypeScript(targetPaths, options) {
+  const explicit = []
+  if (options.typescript) explicit.push({ label: '--typescript', value: options.typescript })
+  if (process.env.AGENTS_INDEX_TYPESCRIPT) {
+    explicit.push({ label: 'AGENTS_INDEX_TYPESCRIPT', value: process.env.AGENTS_INDEX_TYPESCRIPT })
+  }
+  for (const source of explicit) {
+    const typescript = loadFromDirectory(source.value)
+    if (isCompilerApi(typescript)) return typescript
+    throw typeScriptError(
+      `cannot load a compatible typescript compiler API from ${source.label} ${source.value}; the path must be a project directory, a node_modules directory, or the typescript package directory`,
+      targetPaths,
+      options,
+    )
+  }
+
   const bases = [...targetPaths, process.cwd(), HERE].map((directory) =>
     path.join(path.resolve(directory), '__agents_index__.js'),
   )
   for (const base of bases) {
-    try {
-      const typescript = createRequire(base)('typescript')
-      if (isCompilerApi(typescript)) return typescript
-    } catch (error) {
-      if (error && error.code !== 'MODULE_NOT_FOUND') throw error
+    const typescript = tryRequireTypescript(base)
+    if (isCompilerApi(typescript)) return typescript
+  }
+
+  const clones = findSiblingClones(targetPaths)
+  for (const clone of clones) {
+    const typescript = tryRequireTypescript(path.join(clone, '__agents_index__.js'))
+    if (isCompilerApi(typescript)) return typescript
+  }
+
+  throw typeScriptError(
+    'cannot find a compatible typescript compiler API; pass --typescript <path> (project directory, node_modules directory, or typescript package directory) or set AGENTS_INDEX_TYPESCRIPT to that path; nothing was found in the target folders, the current directory, this skill checkout, or a sibling dsh-skills clone',
+    targetPaths,
+    options,
+    clones[0],
+  )
+}
+
+function loadFromDirectory(value) {
+  const directory = path.resolve(value)
+  for (const candidate of [directory, path.join(directory, 'typescript')]) {
+    if (!isTypescriptPackage(candidate)) continue
+    const typescript = requireTypescriptPackage(candidate)
+    if (isCompilerApi(typescript)) return typescript
+  }
+  return tryRequireTypescript(path.join(directory, '__agents_index__.js'))
+}
+
+function isTypescriptPackage(directory) {
+  const manifest = path.join(directory, 'package.json')
+  if (!existsSync(manifest)) return false
+  try {
+    return JSON.parse(readFileSync(manifest, 'utf8')).name === 'typescript'
+  } catch {
+    return false
+  }
+}
+
+function requireTypescriptPackage(directory) {
+  try {
+    return createRequire(import.meta.url)(directory)
+  } catch (error) {
+    if (error && error.code === 'MODULE_NOT_FOUND') return null
+    throw error
+  }
+}
+
+function tryRequireTypescript(base) {
+  try {
+    return createRequire(base)('typescript')
+  } catch (error) {
+    if (error && error.code === 'MODULE_NOT_FOUND') return null
+    throw error
+  }
+}
+
+function findSiblingClones(targetPaths) {
+  const clones = []
+  const seen = new Set()
+  for (const input of [...targetPaths, process.cwd()]) {
+    let directory = path.resolve(input)
+    while (true) {
+      for (const suffix of ['dsh-skills', path.join('projects', 'dsh-skills')]) {
+        const candidate = path.join(directory, suffix)
+        if (seen.has(candidate)) continue
+        seen.add(candidate)
+        if (isDirectory(candidate)) clones.push(candidate)
+      }
+      const parent = path.dirname(directory)
+      if (parent === directory) break
+      directory = parent
     }
   }
-  const error = new Error(
-    'cannot find a compatible typescript compiler API; install typescript@5 in the project (npm install --save-dev typescript@5) or in this skill checkout (npm install)',
-  )
+  return clones
+}
+
+function isDirectory(directory) {
+  try {
+    return statSync(directory).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+function typeScriptError(reason, targetPaths, options, clone) {
+  const folders = targetPaths.map((input) => shellQuote(path.resolve(input))).join(' ')
+  const mode = options.check ? '--check' : '--write'
+  const lines = [`agents-index: ${reason}`]
+  if (!clone) {
+    lines.push(
+      'Clone dsh-skills, run npm install once in the clone, then run:',
+      `  cd dsh-skills && node skills/coding-standards/scripts/agents-index.mjs ${folders} ${mode}`,
+    )
+  } else {
+    const cloneScript = path.join(clone, 'skills/coding-standards/scripts/agents-index.mjs')
+    const script = existsSync(cloneScript) ? cloneScript : SCRIPT
+    lines.push(
+      `Detected a dsh-skills clone at ${clone}. Install its dependencies if needed, then run:`,
+      `  cd ${shellQuote(clone)} && node ${shellQuote(script)} ${folders} ${mode}`,
+    )
+  }
+  const error = new Error(lines.join('\n'))
   error.exitCode = 2
-  throw error
+  return error
+}
+
+function shellQuote(value) {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
 }
 
 function isCompilerApi(typescript) {
