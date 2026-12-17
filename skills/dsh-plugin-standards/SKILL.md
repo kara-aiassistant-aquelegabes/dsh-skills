@@ -18,19 +18,20 @@ applies, load `coding-standards` with the `skill` tool before reading or
 changing plugin code, host or browser, and apply both.
 
 `coding-standards` covers naming, function size, immutability, error handling,
-comments and JSDoc, file length, TypeScript, `config.json`, the per-folder
-`AGENTS.md` index, tests and review. This skill covers browser controls,
-settings slots, locale dictionaries, sidebar pages, panel actions and panel
-visibility. Where a rule from this skill is more specific for DSH browser UI,
-it wins; `coding-standards` remains the shared floor for language and project
-conventions. Project rules, compiler and linter configuration, and explicit
-user instructions win over both.
+comments and JSDoc, file length, TypeScript, configuration modules, the
+per-folder `AGENTS.md` index, tests and review. This skill covers browser
+controls, settings slots, locale dictionaries, sidebar pages, panel actions and
+panel visibility. Where a rule from this skill is more specific for DSH browser
+UI, it wins; `coding-standards` remains the shared floor for language and
+project conventions. Project rules, compiler and linter configuration, and
+explicit user instructions win over both.
 
 Two DSH constraints need a decision when `coding-standards` applies:
 
-- Settings a user changes live in the Host Config schema and the settings
-  service described in this skill. The `config.json` rule in
-  `coding-standards` covers tunable constants that are not plugin settings.
+- Settings a user changes are declared in the plugin's `config.ts` or
+  `config.js` module, which exports the Host Config schema, and are read
+  through the settings service described in this skill. `config.json` holds
+  immutable constants that are not user-managed settings.
 - The files under `assets/` are plain ES modules with no imports and no JSX,
   and stay JavaScript. A hand-written lazy-CJS client loaded through
   `window.__ModuleLoader__.load` with no bundler is a concrete blocker for a

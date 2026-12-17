@@ -9,7 +9,7 @@ references, helpers, and copyable components an agent needs to apply it.
 | Skill | Problem it solves |
 |---|---|
 | [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, and sidebar pages without a way back to settings. This skill sets the compliance and visibility review scenarios, settings, component, panel action, sidebar, and localization rules, lists the native components to reuse, and supplies the missing components. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
-| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, tunable constants stay inline instead of in `config.json`, and growing folders have no function index, so finding one function means reading a whole file. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, configuration and `AGENTS.md` indexes, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
+| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, immutable configuration and user-managed settings are mixed together, and growing folders have no function index, so finding one function means reading a whole file. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, the `config.json` versus `config.ts`/`config.js` split, `AGENTS.md` indexes with a generator script, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
 
 ## Installing
 
@@ -44,6 +44,11 @@ copyable components are under `assets/`.
 `dsh-plugin-standards` loads `coding-standards` itself. If the baseline skill
 is not installed, it continues with the UI rules and says so.
 
+`coding-standards` ships the index generator at
+`skills/coding-standards/scripts/agents-index.mjs`. It needs the `typescript`
+package resolvable from the target project or the skill checkout; running
+`npm install` in the clone provides it.
+
 ## Reporting a problem with a skill
 
 Use the
@@ -57,9 +62,10 @@ next update useful.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull
 request. The contribution rules are shared across the Kara plugin family.
 
-Local validation uses only Node.js:
+Local validation uses Node.js 20 or newer:
 
 ```sh
+npm install
 npm test
 ```
 
