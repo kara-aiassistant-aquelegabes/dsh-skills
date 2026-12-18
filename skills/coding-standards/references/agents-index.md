@@ -9,11 +9,10 @@ Create the index when the folder contains two or more source files or any
 source file above 200 lines. Create it earlier when finding a function
 would otherwise mean reading a whole file.
 
-Source files include TypeScript, JavaScript, and any other language where
-named functions can be located by line. Test modules count as source files:
-a test folder with two or more source files or a file above 200 lines gets
-its own `AGENTS.md` index. Fixture data such as JSON and JSONL files is not a
-source file. Skip folders that hold only data, configuration, or generated
+Source files include TypeScript, JavaScript and Python. Test modules count as
+source files: a test folder with two or more source files or a file above 200
+lines gets its own `AGENTS.md` index. Fixture data such as JSON and JSONL
+files is not a source file. Skip folders that hold only data, configuration, or generated
 output. The generator follows this threshold in recursive mode; a folder
 passed explicitly is always processed.
 
@@ -45,7 +44,7 @@ The `AGENTS_INDEX_TYPESCRIPT` environment variable takes the same path when
 `--typescript` is absent.
 
 Exit codes: `0` success, `1` drift, parse error or missing description, `2`
-invalid usage or missing TypeScript. The script needs Node 20 or newer and the
+invalid usage or missing TypeScript or Python. The script needs Node 20 or newer and the
 classic `typescript` compiler API (the 5.9.x line pinned by this repository;
 TypeScript 7's different API is rejected). The package is resolved from
 `--typescript`, then `AGENTS_INDEX_TYPESCRIPT`, then the target project, the
@@ -54,6 +53,13 @@ current directory and this skill checkout. Before failing, it checks sibling
 `<ancestor>/projects/dsh-skills` for each ancestor of the target folders and
 the current directory. Running `npm install` in the `dsh-skills` clone installs
 the pinned version.
+
+Python files use a second parser that runs under Python 3.10 or newer. The
+script resolves the interpreter from `PYTHON`, then `python3`, then `python`.
+Python-only folders never load the TypeScript compiler. A mixed folder needs
+both interpreters, and an unavailable one makes the run exit `2` with an
+actionable message. The `PYTHON` environment variable is the override when the
+default command is not the interpreter the project uses.
 
 ### Installed skill copy
 
@@ -90,13 +96,17 @@ flag. When resolution fails, the error exits `2`, names `--typescript` and
 (or a clone-relative example when none is found).
 
 The tool is split into `scripts/agents-index.mjs` for the CLI and file writes,
-`scripts/agents-index/parse.mjs` for AST extraction, and
-`scripts/agents-index/markdown.mjs` for tables, escaping and managed blocks.
+`scripts/agents-index/parse.mjs` for TypeScript and JavaScript AST
+extraction, `scripts/agents-index/typescript.mjs` for compiler resolution,
+`scripts/agents-index/markdown.mjs` for tables, escaping and managed blocks,
+and the shared `scripts/python/` analyzer for Python extraction.
 
-The script indexes `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and
-`.cjs` files. It skips `.d.*`, minified files and directories named
-`node_modules`, `.git`, `dist`, `build`, `coverage` and `vendor`. Other
-languages keep the manual table format below.
+The script indexes `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
+`.cjs` and `.py` files. It skips `.d.*` and minified JavaScript files,
+`.pyi` stubs, and directories named `node_modules`, `.git`, `dist`, `build`,
+`coverage`, `vendor`, `__pycache__`, `.venv`, `venv`, `env`, `.mypy_cache`,
+`.pytest_cache`, `.ruff_cache` and `.tox`. Other languages keep the manual
+table format below.
 
 The script writes a managed block:
 
@@ -126,6 +136,10 @@ is removed and the rest of the file survives; the script never deletes
     or a parenthesized form: comment above the `return` statement.
   Directive comments such as `eslint-*`, `@ts-*`, `c8`, `istanbul`, `v8`,
   `prettier-ignore`, `TODO` and `FIXME` are ignored.
+- For a Python function or method, use the first sentence of its docstring.
+  Without a docstring, use a leading `#` comment directly above the first
+  decorator or the `def` line. Directive comments such as `noqa`,
+  `type: ignore`, `pylint:`, `fmt:`, `TODO` and `FIXME` are ignored.
 - Anonymous functions, anonymous callbacks and object shorthand methods stay
   excluded. Every named function, including nested test helpers, returned
   function expressions and object-literal stubs, needs a leading summary
@@ -171,6 +185,9 @@ Rules for the table:
   arrow functions assigned to a variable, class methods, the constructor as
   `Class.constructor`, and accessors as `Class.get name` and
   `Class.set name`.
+- In Python, include `def` and `async def`, nested functions and methods, and
+  dunder methods under their real names such as `Class.__init__`. Lambdas and
+  `.pyi` stubs have no rows.
 - Nested functions and methods use a qualified path: `outer.inner`,
   `Class.method.inner`. Internal functions are included, not only exports,
   including nested test helpers and returned factory functions.
@@ -180,8 +197,14 @@ Rules for the table:
   Leading comments are excluded. A function assigned to a variable starts at
   the declaration statement; a named function expression in a property or
   return statement starts at the `function` keyword.
+- In Python, the range starts at the first decorator when the function has
+  one, otherwise at the `def` or `async def` line, and ends at the last body
+  line. Leading comments are excluded.
 - `Parameters` copies the parameter list with types when the language has
   them, and says `none` when the function takes no parameters.
+- Python parameters are normalized to one line with positional-only `/`,
+  `*args`, keyword-only `*`, `**kwargs`, annotations and defaults. A default
+  on an annotated parameter uses spaces around `=`.
 - `Description` is one sentence about what the function does.
 - A file with no functions is left out; types-only or constants-only files
   can be mentioned in one line above the tables if that helps navigation.

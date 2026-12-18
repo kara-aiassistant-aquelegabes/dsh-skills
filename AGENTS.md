@@ -25,7 +25,7 @@ repository root.
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
 | `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 11 references, 4 assets, 11 scripts |
-| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 6 references, 1 upstream note, 3 scripts |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 12 scripts |
 
 ### dsh-plugin-standards tools
 
@@ -98,6 +98,11 @@ repository root.
 - `skills/coding-standards/references/typescript-javascript.md`: naming,
   immutability, error handling, async code, type safety, comments and
   JSDoc.
+- `skills/coding-standards/references/python.md`: PEP 8 and PEP 257
+  conventions, Python naming, type annotations without `Any`, pytest,
+  configuration and tooling.
+- `skills/coding-standards/references/python-audit.md`: Python audit CLI,
+  rules, JSON output, limits and helper files.
 - `skills/coding-standards/references/react.md`: components, hooks, state,
   conditional rendering, memoization and lazy loading.
 - `skills/coding-standards/references/api-design.md`: REST conventions,
@@ -112,11 +117,30 @@ repository root.
 - `skills/coding-standards/UPSTREAM.md`: source, pinned commit, license and
   what changed from the upstream skill.
 - `skills/coding-standards/scripts/agents-index.mjs`: CLI that generates and
-  checks per-folder `AGENTS.md` indexes from JavaScript and TypeScript files.
+  checks per-folder `AGENTS.md` indexes from JavaScript, TypeScript and
+  Python files.
 - `skills/coding-standards/scripts/agents-index/parse.mjs`: AST extraction of
   functions, line ranges, parameters and comment descriptions.
 - `skills/coding-standards/scripts/agents-index/markdown.mjs`: table
   rendering, escaping, description reuse and managed-block updates.
+- `skills/coding-standards/scripts/agents-index/typescript.mjs`: TypeScript
+  compiler resolution for `--typescript`, environment and sibling clones.
+- `skills/coding-standards/scripts/audit-python.mjs`: CLI for the static
+  Python audit, with JSON output and exit codes.
+- `skills/coding-standards/scripts/python-audit/check.mjs`: Python file
+  discovery, 400-line ceiling and audit result aggregation.
+- `skills/coding-standards/scripts/python-audit/index.mjs`: Python folder
+  threshold and `agents-index.mjs` invocation.
+- `skills/coding-standards/scripts/python/analyze.mjs`: Node wrapper that
+  resolves Python and sends source text to the analyzer.
+- `skills/coding-standards/scripts/python/analyze.py`: Python standard-library
+  entry point that parses text and returns functions and findings.
+- `skills/coding-standards/scripts/python/functions.py`: Python function
+  extraction for `AGENTS.md` indexes.
+- `skills/coding-standards/scripts/python/style.py`: PEP 8 and house-style
+  findings for Python source.
+- `skills/coding-standards/scripts/python/rules.py`: `Any`, exception,
+  comparison, lambda and naming AST rules for Python source.
 
 ## Shared tools
 
@@ -128,7 +152,14 @@ repository root.
 - `test/agents-index.test.mjs`: offline tests for the `AGENTS.md` index
   generator and its CLI.
 - `test/agents-index-cli.test.mjs`: offline tests for TypeScript resolution
-  from an installed skill copy.
+  and Python indexing from an installed skill copy.
+- `test/agents-index-python.test.mjs`: offline tests for Python index
+  extraction, comments, docstrings, decorators, parse errors and Python-only
+  folders without TypeScript.
+- `test/audit-python.test.mjs`: offline tests for the Python audit rules, JSON
+  shape, line length, `noqa`, no-execution and usage errors.
+- `test/audit-python-index.test.mjs`: offline tests for the Python index rule,
+  the 400-line ceiling, missing scripts and missing Python.
 - `test/build-client.test.mjs`: offline tests for the client bundler wrapper,
   externals verification and `--check`.
 - `test/check-form-schema.test.mjs`: offline tests for the form parity rules
@@ -138,6 +169,8 @@ repository root.
 - `npm test`: runs the validator and the tests.
 
 Run `npm install` once, then `npm test` before every commit or pull request.
+The test suite needs Node 20 or newer and Python 3.10 or newer for the Python
+helpers and tests.
 
 ## Rules for adding or changing a skill
 
