@@ -21,7 +21,7 @@ localized copy through props.
 | `Switch` | 36x20 two-state toggle with a required accessible label, the mobile button shape | Every boolean setting |
 | `Checkbox` | Labeled native checkbox with controlled state and indeterminate support | Options in a multi-select and multi-item selection lists |
 | `Input` | Single-line text input with optional leading icon | Free-text settings and the multi-select search field |
-| `Button` | Token-styled button with primary, ghost, outline, and toolbar variants and md/sm sizes | Gear shortcut and icon-only actions; do not write a local button |
+| `Button` | Token-styled button with primary, ghost, outline, and toolbar variants and md/sm sizes | Searchable select trigger, clear action, log resize actions, gear shortcut, and icon-only actions; do not write a local button |
 | `Tooltip` | Hover and keyboard-focus hint anchored to its child, with portal option | Accessible hint for every icon-only action |
 | `Modal` | Centered dialog with focus trapping, Escape and mask handling, and optional footer | Confirmations and secondary settings dialogs |
 | `SettingsForm` | Settings page frame with save, discard, read-only, and failure states | Frame of a plugin settings form |

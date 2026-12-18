@@ -29,9 +29,13 @@ export const Config = Schema.object({
 - Object nodes expose `dict` with the child nodes; leaf nodes expose `meta`
   with `min`, `max`, `step`, `default`, `description` and `volatile`.
 - A field editable through the settings service is marked `.volatile()`.
-  Non-volatile schema fields stay out of the form.
-- Numeric fields declare `min`, `max` and `step` in the schema. A missing
-  schema `step` is a problem, not an implicit default.
+  Non-volatile schema fields stay out of the form; see
+  [Fields that are not page controls](#fields-that-are-not-page-controls).
+- Number nodes declare `min`, `max` and `step` in the schema. A missing schema
+  `step` is a problem, not an implicit default. Bounds on a schemastery string
+  validate length, and on a union they are inert metadata: do not add them to
+  string or union nodes, or copy them into the field descriptor, just to
+  satisfy parity.
 
 ### Client metadata
 
@@ -43,24 +47,39 @@ The client module (built bundle or imported metadata module) exports:
 {
   key: 'threshold',
   path: ['threshold'],
-  kind: 'percent', // 'boolean', 'model', or any other kind treated as numeric
+  kind: 'percent', // 'boolean', 'model', 'text', 'area', 'select' or another plugin kind
   unit: 'percent', // dictionary key, or null
   min: 0,
   max: 1,
   step: 0.01,
   category: 'general',
+  section: 'main', // optional; names a SECTIONS[].key
+  hintKey: 'thresholdHint', // optional
   descriptionKey: 'thresholdDescription', // optional
   labelKey: 'threshold', // optional; defaults to key
   defaultValue: true, // boolean fields
   inherit: true, // model fields with the 'modelSame' inherit option
+  hidden: true, // optional; keeps a field rendered by a custom block in the form change set
 }
 ```
 
 - `TABS` or `helpers.TABS`: tab descriptors with a `labelKey`.
-- `SECTIONS` or `helpers.SECTIONS`: section descriptors with a `labelKey`.
+- `SECTIONS` or `helpers.SECTIONS`: section descriptors with a non-empty
+  string `key` and a `labelKey`. A field's optional `section` names a
+  `SECTIONS[].key`; its `SECTIONS[].labelKey` is the localized heading of the
+  subsection that groups those fields. `SECTIONS` is optional when no field
+  carries `section`.
 - Locale dictionaries as `dictionaries` or `helpers.dictionaries`, or
   registered in `apply(ctx)` through
   `ctx.locale.register(namespace, { en, pt, es, zh })`.
+
+Kinds are plugin-defined. A `boolean`, `model`, `text`, `area` or `select`
+descriptor is never numeric and never gets a bounds check, whether or not it
+carries `min`, `max` or `step`. For the other kinds, a resolved `Config` node
+with `type: 'number'` is numeric; a node without a `type` falls back to a
+descriptor with `kind` `number`, `percent`, `score` or `count`, or
+`numeric: true`. Give text, area and select descriptors no bounds, and keep
+length limits out of the schema unless the Host enforces them on purpose.
 
 Dictionary ids must be exactly `en`, `pt`, `es`, `zh`. `pt-BR` and `zh-CN` are
 not DSH locale ids and are rejected. Every locale must have the same flattened
@@ -70,16 +89,52 @@ key set.
 
 - Every `FIELDS` path exists in `Config.dict` and its node has
   `meta.volatile === true`.
-- Every numeric field (any kind other than `boolean` and `model`) matches the
-  schema `min`, `max` and `step`; a missing schema step is reported.
+- A field is numeric only when its kind is not `boolean`, `model`, `text`,
+  `area` or `select` and its resolved schema node has `type: 'number'`; when
+  the node has no `type`, `kind` `number`, `percent`, `score` or `count`, or
+  `numeric: true`, makes it numeric. Numeric fields match the schema `min`,
+  `max` and `step`; a missing schema step is reported. `boolean`, `model`,
+  `text`, `area` and `select` fields, and fields on string or union nodes, are
+  never checked for bounds.
 - Every boolean field has `defaultValue === meta.default`.
+- Every `SECTIONS` entry has a non-empty string `key` and `labelKey`.
+- Every non-null `field.section` is a non-empty string declared in `SECTIONS`;
+  a section that no field uses is reported.
 - Every field label key (`labelKey ?? key`), non-null `unit`, present
-  `descriptionKey`, every `TABS` and `SECTIONS` `labelKey`, and `modelSame`
-  for a model field with `inherit: true` exists in all four dictionaries.
+  `descriptionKey` and `hintKey`, every `TABS` and `SECTIONS` `labelKey`, and
+  `modelSame` for a model field with `inherit: true` exists in all four
+  dictionaries.
 - `en`, `pt`, `es` and `zh` dictionary ids are exact and their flattened key
   sets are equal.
 - Every volatile leaf path of the schema appears in `FIELDS`; a volatile field
-  without a form entry is reported. Non-volatile fields stay out of the form.
+  without a form entry is reported with the two ways out. Non-volatile fields
+  stay out of the form.
+
+### Fields that are not page controls
+
+Some schema fields never become a direct control on the settings page. Pick the
+entry that matches the field:
+
+- Legacy or compatibility field kept so old configurations keep loading: remove
+  `.volatile()` and leave it out of `FIELDS`. The Host reads it from
+  `cordis.patch.yml`, and a changed value applies on the next plugin mount.
+- Parsed mirror, a field the Host derives from other settings or from a stored
+  value: remove `.volatile()` and leave it out of `FIELDS`. It is not a user
+  preference and does not belong in the form change set.
+- User-editable field that the page forgot: add a control for it. When the
+  control lives in a custom block, add a hidden `FIELDS` entry (`hidden: true`)
+  instead.
+- Field saved by a custom block or another component: keep `.volatile()` and
+  add a `FIELDS` entry with `hidden: true`. The field stays in the form change
+  set, the form saves it, and the entry keeps it covered by the schema, label,
+  hint and bounds checks. The block renders the control and reads the same
+  descriptor.
+- A `volatile-unexposed` problem names a volatile leaf with no `FIELDS` entry.
+  Either add a `FIELDS` entry (`hidden: true` when a custom block renders it)
+  or remove `.volatile()` for a legacy or internal field that can apply on the
+  next mount. Removing `.volatile()` trades live application for a remount that
+  drops live state such as a channel socket; see
+  [settings-pages.md](settings-pages.md#persistence).
 
 ## Commands
 
@@ -120,8 +175,11 @@ a default object; a JSON file is also accepted.
 
 ```text
 threshold: field-bounds field "threshold" min 0.1 does not match schema min 0
+threshold: label field "threshold" hint key "thresholdHint" is missing from locale "pt"
 tabs.more: label tab label key "tabMore" is missing from locale "pt"
-orphan: volatile-unexposed schema path "orphan" is volatile but no FIELDS entry edits it
+routes: field-section field "routes" section "private" is not declared in SECTIONS
+sections.legacy: section-unused section "legacy" is declared in SECTIONS but no field uses it
+orphan: volatile-unexposed schema path "orphan" is volatile but no FIELDS entry edits it; add a FIELDS entry (hidden: true when a custom block renders it) or remove .volatile() from a legacy or internal field that can apply on the next mount
 ```
 
 `--json` returns:
@@ -140,8 +198,8 @@ orphan: volatile-unexposed schema path "orphan" is volatile but no FIELDS entry 
 ```
 
 Rule names: `locale-ids`, `locale-keys`, `field-shape`, `field-path`,
-`field-volatile`, `field-bounds`, `field-default`, `label`,
-`volatile-unexposed`.
+`field-volatile`, `field-bounds`, `field-default`, `label`, `field-section`,
+`section-unused`, `volatile-unexposed`.
 
 ## Files
 

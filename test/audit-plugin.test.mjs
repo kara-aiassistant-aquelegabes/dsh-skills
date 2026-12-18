@@ -169,7 +169,10 @@ test('violation fixture reports every rule in text and JSON form', () => {
   assert.equal(text.status, 1);
   assert.match(text.stdout, /^src\/long\.ts:401: source-file-length \(coding-standards\) file has 405 lines/mu);
   assert.match(text.stdout, /^src\/types\.ts:2: no-any \(coding-standards\) uses any type/mu);
-  assert.match(text.stdout, /^src\/AGENTS\.md:1: agents-index \(coding-standards\) missing AGENTS\.md/mu);
+  assert.match(
+    text.stdout,
+    /^src\/AGENTS\.md:1: agents-index \(coding-standards\) missing AGENTS\.md; run agents-index\.mjs --write --recursive$/mu,
+  );
   assert.match(text.stdout, /^src\/client\/page\.ts:5: client-controls \(dsh-plugin-standards\) raw <select> control/mu);
   assert.match(text.stdout, /^src\/client\/page\.ts:10: client-controls \(dsh-plugin-standards\) raw <select> control/mu);
   assert.match(text.stdout, /Switch atom/mu);
@@ -200,6 +203,21 @@ test('violation fixture reports every rule in text and JSON form', () => {
   assert.equal(skills['source-file-length'], 'coding-standards');
   assert.equal(skills['client-controls'], 'dsh-plugin-standards');
   assert.equal(skills['locale-ids'], 'dsh-plugin-standards');
+});
+
+test('a stale AGENTS.md is reported as out of date', () => {
+  const root = cleanFixture();
+  write(root, 'src/helper.ts', '/** Helps. */\nexport function help() {\n  return true;\n}\n');
+  const generated = spawnSync(process.execPath, [AGENTS_INDEX, '--write', 'src'], { cwd: root, encoding: 'utf8' });
+  assert.equal(generated.status, 0, generated.stderr);
+  write(root, 'src/helper.ts', '/** Helps. */\nexport function help() {\n  const value = true;\n  return value;\n}\n');
+
+  const result = run(root, ['.', '--json']);
+  assert.equal(result.status, 1);
+  const parsed = JSON.parse(result.stdout);
+  const problem = parsed.problems.find((item) => item.rule === 'agents-index' && item.file === 'src/AGENTS.md');
+  assert.ok(problem, JSON.stringify(parsed));
+  assert.equal(problem.message, 'AGENTS.md index is out of date; run agents-index.mjs --write --recursive');
 });
 
 test('settings slot without a Config module is reported', () => {

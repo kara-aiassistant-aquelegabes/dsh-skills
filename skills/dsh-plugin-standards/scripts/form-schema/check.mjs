@@ -17,6 +17,28 @@ function isSchemaNode(value) {
   return value !== null && (typeof value === 'object' || typeof value === 'function');
 }
 
+/** Field kinds whose values are numbers when the schema node has no type. */
+const NUMERIC_KINDS = new Set(['number', 'percent', 'score', 'count']);
+
+/** Field kinds that never carry numeric bounds. */
+const NON_NUMERIC_KINDS = new Set(['boolean', 'model', 'text', 'area', 'select']);
+
+/**
+ * Whether bounds (`min`, `max`, `step`) apply to one field.
+ *
+ * Boolean, model, text, area and select descriptors are never numeric. For
+ * the other kinds, a resolved schema node that declares a type decides: only
+ * a `number` node is numeric. A node without a type falls back to the field
+ * descriptor: an explicit `numeric: true` or one of the numeric kinds.
+ * `.min()`/`.max()` on a schemastery string validate length and on a union
+ * they are inert metadata.
+ */
+function isNumericField(field, node) {
+  if (NON_NUMERIC_KINDS.has(field.kind)) return false;
+  if (typeof node?.type === 'string') return node.type === 'number';
+  return field.numeric === true || NUMERIC_KINDS.has(field.kind);
+}
+
 /** Format a scalar for a problem message. */
 function formatValue(value) {
   if (value === undefined) return 'undefined';
@@ -190,6 +212,8 @@ export function checkFormSchema({ config, fields, tabs, sections, dictionaries }
   }
 
   const fieldPaths = new Set();
+  const fieldSections = [];
+  const usedSections = new Set();
   let hasInheritModel = false;
   for (const [index, field] of fields.entries()) {
     if (
@@ -222,10 +246,15 @@ export function checkFormSchema({ config, fields, tabs, sections, dictionaries }
             `field "${key}" defaultValue ${formatValue(field.defaultValue)} does not match schema default ${formatValue(meta?.default)}`,
           );
         }
-      } else if (field.kind !== 'model') {
+      } else if (isNumericField(field, node)) {
         for (const bound of ['min', 'max', 'step']) {
           if (meta?.[bound] === undefined) {
-            add('field-bounds', dotted, `field "${key}" declares ${bound} ${formatValue(field[bound])} but Config has no ${bound}`);
+            add(
+              'field-bounds',
+              dotted,
+              `field "${key}" declares ${bound} ${formatValue(field[bound])} but Config has no ${bound}; ` +
+                'declare min, max and step on the schema number only (on a string they limit length, on a union they are inert)',
+            );
           } else if (field[bound] === undefined) {
             add('field-bounds', dotted, `field "${key}" is missing ${bound}; Config declares ${bound} ${formatValue(meta[bound])}`);
           } else if (field[bound] !== meta[bound]) {
@@ -242,6 +271,12 @@ export function checkFormSchema({ config, fields, tabs, sections, dictionaries }
     requireKey(field.labelKey ?? field.key, dotted, `field "${key}" label`);
     if (field.descriptionKey !== undefined && field.descriptionKey !== null) {
       requireKey(field.descriptionKey, dotted, `field "${key}" description`);
+    }
+    if (field.hintKey !== undefined && field.hintKey !== null) {
+      requireKey(field.hintKey, dotted, `field "${key}" hint`);
+    }
+    if (field.section !== undefined && field.section !== null) {
+      fieldSections.push({ key, dotted, section: field.section });
     }
     if (field.unit !== null && field.unit !== undefined) {
       requireKey(field.unit, dotted, `field "${key}" unit`);
@@ -262,12 +297,21 @@ export function checkFormSchema({ config, fields, tabs, sections, dictionaries }
       }
     }
   }
+  const declaredSections = new Set();
+  let sectionsMalformed = false;
   if (sections !== undefined) {
     if (!Array.isArray(sections)) {
       add('label', 'SECTIONS', 'SECTIONS must be an array of section descriptors');
+      sectionsMalformed = true;
     } else {
       for (const [index, section] of sections.entries()) {
-        const scope = `sections.${typeof section?.key === 'string' ? section.key : index}`;
+        const hasKey = isRecord(section) && typeof section.key === 'string' && section.key.length > 0;
+        const scope = `sections.${hasKey ? section.key : index}`;
+        if (!hasKey) {
+          add('label', scope, 'section descriptor needs a non-empty string key');
+        } else {
+          declaredSections.add(section.key);
+        }
         if (!isRecord(section) || typeof section.labelKey !== 'string' || section.labelKey.length === 0) {
           add('label', scope, 'section descriptor needs a string labelKey');
         } else {
@@ -276,11 +320,34 @@ export function checkFormSchema({ config, fields, tabs, sections, dictionaries }
       }
     }
   }
+  for (const { key, dotted, section } of fieldSections) {
+    if (typeof section !== 'string' || section.length === 0) {
+      add('field-section', dotted, `field "${key}" section must be a non-empty string naming a SECTIONS entry`);
+      continue;
+    }
+    usedSections.add(section);
+    if (sections === undefined) {
+      add('field-section', dotted, `field "${key}" section "${section}" has no SECTIONS export; declare SECTIONS with key "${section}"`);
+    } else if (!sectionsMalformed && !declaredSections.has(section)) {
+      add('field-section', dotted, `field "${key}" section "${section}" is not declared in SECTIONS`);
+    }
+  }
+  for (const sectionKey of declaredSections) {
+    if (!usedSections.has(sectionKey)) {
+      add('section-unused', `sections.${sectionKey}`, `section "${sectionKey}" is declared in SECTIONS but no field uses it`);
+    }
+  }
   if (hasInheritModel) requireKey('modelSame', 'modelSame', 'inherit model option');
 
   for (const volatilePath of collectVolatileLeaves(config)) {
     if (!fieldPaths.has(volatilePath)) {
-      add('volatile-unexposed', volatilePath, `schema path "${volatilePath}" is volatile but no FIELDS entry edits it`);
+      add(
+        'volatile-unexposed',
+        volatilePath,
+        `schema path "${volatilePath}" is volatile but no FIELDS entry edits it; ` +
+          'add a FIELDS entry (hidden: true when a custom block renders it) or remove .volatile() from a legacy or internal ' +
+          'field that can apply on the next mount',
+      );
     }
   }
   return { ok: problems.length === 0, problems };

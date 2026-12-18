@@ -2,11 +2,14 @@
  * Searchable single-select field for DSH plugins.
  *
  * The file is a plain ES module with no imports. Create the component with
- * the React runtime and the native Menu atom from the plugin:
+ * the React runtime and the native Menu and Button atoms from the plugin:
  *
- *   import { Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
+ *   import { Menu, Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
  *   import { createSearchableSelect } from './searchable-select.js'
- *   const SearchableSelect = createSearchableSelect({ React, Menu })
+ *   const SearchableSelect = createSearchableSelect({ React, Menu, Button })
+ *
+ * The trigger is a native Button with the outline variant, so an unmodified
+ * copy renders no raw button element.
  *
  * Props:
  *   label, value, options, onChange, placeholder, searchLabel, emptyMessage,
@@ -27,7 +30,7 @@ function normalize(value) {
     .toLocaleLowerCase();
 }
 
-export function createSearchableSelect({ React, Menu }) {
+export function createSearchableSelect({ React, Menu, Button }) {
   const h = React.createElement;
 
   function SearchableSelect({
@@ -58,9 +61,10 @@ export function createSearchableSelect({ React, Menu }) {
     }
 
     const anchor = h(
-      'button',
+      Button,
       {
         type: 'button',
+        variant: 'outline',
         'aria-label': label,
         'aria-haspopup': 'menu',
         'aria-expanded': open,

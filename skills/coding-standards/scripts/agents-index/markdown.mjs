@@ -38,6 +38,18 @@ export function renderIndex(files, previous = new Map()) {
   return { block: ['## Index', '', sections.join('\n\n')].join('\n'), missing }
 }
 
+/**
+ * Render the managed block of a qualifying folder with no named functions.
+ *
+ * @param {string[]} files - source file names in the folder.
+ * @returns {string} markdown block with the heading and data-only note.
+ */
+export function renderDataFolder(files) {
+  const names = [...files].sort((left, right) => left.localeCompare(right))
+  if (names.length === 0) return ''
+  return `## Index\n\nNo named functions; data-only source files: ${names.map(codeSpan).join(', ')}.`
+}
+
 export function readDescriptions(content) {
   const descriptions = new Map()
   if (!content) return descriptions

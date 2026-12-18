@@ -56,10 +56,14 @@ say in the summary that the baseline skill was not installed.
   file this task reads or changes.
 - A plugin with a configuration page and two or more option categories uses
   tabs, one tab per category, built with the native `SegmentedTabs`.
-- Independent boolean switches form their own category. A settings page that
-  also has non-switch settings uses tabs, with all switches in one dedicated
-  tab, split into labeled subsections when they cover more than one behavior
-  area.
+- Independent boolean switches and master enables for the plugin or channel
+  form their own Options category. A settings page that also has non-switch
+  settings uses tabs, with those switches in one dedicated tab, split into
+  labeled subsections when they cover more than one behavior area.
+- A switch that enables or configures another field, modifies a neighboring
+  window or list, or triggers an action such as reset, pair or clear stays next
+  to the field or action it affects, outside the Options tab. Options-tab
+  fields carry a `section` declared in `SECTIONS`.
 - Every single-select field uses the local searchable select component. A
   native `<select>` is not allowed.
 - Every multi-select field uses the local searchable multi-select component,
@@ -93,8 +97,9 @@ say in the summary that the baseline skill was not installed.
   passes in CI.
 - When a settings form exports `FIELDS`, every path is a volatile field of the
   Host `Config` schema, numeric bounds and `step` and boolean defaults match
-  the schema, and `scripts/check-form-schema.mjs` passes with `en`, `pt`,
-  `es` and `zh` dictionaries.
+  the schema, `hintKey` and `section` keys resolve, and
+  `scripts/check-form-schema.mjs` passes with `en`, `pt`, `es` and `zh`
+  dictionaries.
 - The Host half declares a minimal `PluginContext` for `apply(ctx, rawConfig)`,
   reads optional services through one typed `ctx.get<T>(name)` accessor with a
   nullish check and local structural interfaces, waits for late services with
@@ -203,9 +208,11 @@ candidates.
   remaining warnings such as an untracked `dist/` outside git.
 - Run the plugin's tests and any locale key parity test it has.
 - Confirm every new key exists in `en`, `pt`, `es`, and `zh`.
-- Confirm a settings page with categories has tabs, independent switches in
-  their dedicated tab, every select and multi-select has text search, every
-  boolean uses `Switch`, and every log viewer has vertical resize.
+- Confirm a settings page with categories has tabs, independent switches and
+  master enables in the Options tab under localized sections, action and
+  compound switches next to the fields they affect, every select and
+  multi-select has text search, every boolean uses `Switch`, and every log
+  viewer has vertical resize.
 - Confirm every panel refresh is icon-only with a localized tooltip and
   accessible name, and sits next to the settings gear when both exist.
 - Confirm every hideable panel uses the native eye icons and leaves a visible
