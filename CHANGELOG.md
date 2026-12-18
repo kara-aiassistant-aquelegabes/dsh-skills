@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.1 - 2026-12-18
+
+### Fixed
+
+- The `dsh-plugin-standards` `SKILL.md` frontmatter description no longer
+  contains an unquoted colon-space, which made the DSH YAML loader reject the
+  skill and hide it from the catalog. The description is also shortened to fit
+  the catalog cap.
+- `scripts/check-skills.mjs` rejects unquoted `: ` and trailing `:` in skill
+  frontmatter values, with regression tests for unquoted and quoted values.
+
 ## 0.10.0 - 2026-12-18
 
 ### Added
