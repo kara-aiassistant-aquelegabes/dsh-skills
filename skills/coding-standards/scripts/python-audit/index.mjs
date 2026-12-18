@@ -1,13 +1,14 @@
 /**
  * AGENTS.md index rule for the Python audit.
  *
- * Applies the coding-standards threshold to Python files and delegates the
- * actual drift check to agents-index.mjs.
+ * Applies the shared coding-standards threshold to Python files and delegates
+ * the actual drift check to agents-index.mjs.
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FILE_LINE_THRESHOLD, meetsIndexThreshold } from '../agents-index/threshold.mjs'
 
 const DEFAULT_AGENTS_INDEX = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -40,14 +41,14 @@ export function checkAgentsIndex({ root, files, agentsIndexOption, addProblem })
   const selected = []
   for (const [folder, group] of [...groups.entries()].sort(([left], [right]) => left.localeCompare(right))) {
     const longest = group.reduce((best, file) => (best === undefined || file.lines > best.lines ? file : best), undefined)
-    const qualifies = group.length >= 2 || (longest !== undefined && longest.lines > 200)
+    const qualifies = meetsIndexThreshold(group)
     const agentsRelative = folder === '.' ? 'AGENTS.md' : `${folder}/AGENTS.md`
     const agentsPath = folder === '.' ? path.join(root, 'AGENTS.md') : path.join(root, folder, 'AGENTS.md')
     const exists = existsSync(agentsPath)
     if (qualifies && !exists) {
       const detail =
-        longest !== undefined && longest.lines > 200
-          ? `; ${longest.relative} has ${longest.lines} lines (>200)`
+        longest !== undefined && longest.lines > FILE_LINE_THRESHOLD
+          ? `; ${longest.relative} has ${longest.lines} lines (>${FILE_LINE_THRESHOLD})`
           : ''
       addProblem(
         'agents-index',
