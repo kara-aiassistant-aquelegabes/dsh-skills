@@ -104,7 +104,7 @@ and the shared `scripts/python/` analyzer for Python extraction.
 The script indexes `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
 `.cjs` and `.py` files. It skips `.d.*` and minified JavaScript files,
 `.pyi` stubs, and directories named `node_modules`, `.git`, `dist`, `build`,
-`coverage`, `vendor`, `__pycache__`, `.venv`, `venv`, `env`, `.mypy_cache`,
+`coverage`, `vendor`, `__pycache__`, `.venv`, `venv`, `.mypy_cache`,
 `.pytest_cache`, `.ruff_cache` and `.tox`. Other languages keep the manual
 table format below.
 

@@ -5,7 +5,7 @@
  * actual drift check to agents-index.mjs.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,6 +14,7 @@ const DEFAULT_AGENTS_INDEX = path.resolve(
   '..',
   'agents-index.mjs',
 )
+const BEGIN_MARKER = '<!-- agents-index:begin -->'
 
 /**
  * Check folder thresholds and run agents-index in check mode.
@@ -22,50 +23,52 @@ const DEFAULT_AGENTS_INDEX = path.resolve(
  * @returns {void}
  */
 export function checkAgentsIndex({ root, files, agentsIndexOption, addProblem }) {
+  const scriptPath = agentsIndexOption !== undefined ? path.resolve(agentsIndexOption) : DEFAULT_AGENTS_INDEX
+  if (!existsSync(scriptPath)) {
+    throw new Error(
+      `agents-index script not found at ${scriptPath}; run from a dsh-skills checkout or pass --agents-index <path>`,
+    )
+  }
+
   const groups = new Map()
   for (const file of files) {
     const folder = path.posix.dirname(file.relative)
     if (!groups.has(folder)) groups.set(folder, [])
     groups.get(folder).push(file)
   }
-  const missingAgents = new Set()
+
+  const selected = []
   for (const [folder, group] of [...groups.entries()].sort(([left], [right]) => left.localeCompare(right))) {
     const longest = group.reduce((best, file) => (best === undefined || file.lines > best.lines ? file : best), undefined)
-    if (group.length < 2 && !(longest !== undefined && longest.lines > 200)) continue
+    const qualifies = group.length >= 2 || (longest !== undefined && longest.lines > 200)
     const agentsRelative = folder === '.' ? 'AGENTS.md' : `${folder}/AGENTS.md`
     const agentsPath = folder === '.' ? path.join(root, 'AGENTS.md') : path.join(root, folder, 'AGENTS.md')
-    if (existsSync(agentsPath)) continue
-    missingAgents.add(agentsRelative)
-    const detail =
-      longest !== undefined && longest.lines > 200
-        ? `; ${longest.relative} has ${longest.lines} lines (>200)`
-        : ''
-    addProblem(
-      'agents-index',
-      agentsRelative,
-      1,
-      `missing AGENTS.md for folder with ${group.length} Python source file(s)${detail}`,
-    )
+    const exists = existsSync(agentsPath)
+    if (qualifies && !exists) {
+      const detail =
+        longest !== undefined && longest.lines > 200
+          ? `; ${longest.relative} has ${longest.lines} lines (>200)`
+          : ''
+      addProblem(
+        'agents-index',
+        agentsRelative,
+        1,
+        `missing AGENTS.md for folder with ${group.length} Python source file(s)${detail}`,
+      )
+      continue
+    }
+    const hasManagedBlock = exists && readFileSync(agentsPath, 'utf8').includes(BEGIN_MARKER)
+    if (qualifies || hasManagedBlock) selected.push(folder)
   }
 
-  const scriptPath = agentsIndexOption !== undefined ? path.resolve(agentsIndexOption) : DEFAULT_AGENTS_INDEX
-  if (!existsSync(scriptPath)) {
-    addProblem(
-      'agents-index',
-      '.',
-      1,
-      `agents-index script not found at ${scriptPath}; run from a dsh-skills checkout or pass --agents-index <path>`,
-    )
-    return
-  }
-  const result = spawnSync(process.execPath, [scriptPath, '--check', '--recursive', root], {
+  if (selected.length === 0) return
+
+  const result = spawnSync(process.execPath, [scriptPath, '--check', ...selected], {
     cwd: root,
     encoding: 'utf8',
   })
-  if (result.error) {
-    addProblem('agents-index', '.', 1, `cannot run agents-index: ${result.error.message}`)
-    return
-  }
+  if (result.error) throw new Error(`cannot run agents-index: ${result.error.message}`)
+
   const stdoutLines = (result.stdout ?? '')
     .split('\n')
     .map((line) => line.trim())
@@ -76,9 +79,9 @@ export function checkAgentsIndex({ root, files, agentsIndexOption, addProblem })
     .filter(Boolean)
   if (result.status === 2) {
     const first = (stderrLines[0] ?? stdoutLines[0] ?? `exit code ${result.status}`).replace(/^agents-index:\s*/u, '')
-    addProblem('agents-index', '.', 1, `agents-index could not run: ${first}`)
-    return
+    throw new Error(`agents-index could not run: ${first}`)
   }
+
   let handled = 0
   /** Add one problem and mark it handled. */
   const add = (rule, file, line, message) => {
@@ -89,10 +92,6 @@ export function checkAgentsIndex({ root, files, agentsIndexOption, addProblem })
     const match = line.match(/^out of date: (.+)$/u)
     if (!match) continue
     const relative = match[1].replaceAll('\\', '/')
-    if (missingAgents.has(relative)) {
-      handled += 1
-      continue
-    }
     add('agents-index', relative, 1, 'AGENTS.md index is out of date; run agents-index.mjs --write --recursive')
   }
   for (const line of stderrLines) {

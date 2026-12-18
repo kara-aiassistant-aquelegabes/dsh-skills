@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -189,6 +189,77 @@ test('reports Any aliases and non-four-space block indentation', () => {
   assert.ok(indentation, JSON.stringify(parsed))
   assert.equal(indentation.file, 'indent/two_spaces.py')
   assert.equal(indentation.line, 2)
+})
+
+test('tabs inside multiline strings are data, not indentation', () => {
+  const root = newRoot('string-tab')
+  write(
+    root,
+    'src/text.py',
+    'def text():\n    value = """first\n\tsecond\n"""\n    return value\n',
+  )
+  const result = run(root, ['.', '--json'])
+  assert.equal(result.status, 0, result.stderr)
+  const parsed = JSON.parse(result.stdout)
+  assert.deepEqual(
+    parsed.problems.filter((item) => item.rule === 'python-indentation'),
+    [],
+  )
+})
+
+test('line numbers follow Python newlines when strings contain Unicode separators', () => {
+  const root = newRoot('separators')
+  const longLine = `value = "${'x'.repeat(80)}"`
+  write(root, 'src/unicode.py', `text = "a\u2028b"\n${longLine}\n`)
+  const result = run(root, ['.', '--json'])
+  assert.equal(result.status, 1, result.stderr)
+  const parsed = JSON.parse(result.stdout)
+  const problem = parsed.problems.find((item) => item.rule === 'python-line-length')
+  assert.ok(problem, JSON.stringify(parsed))
+  assert.equal(problem.line, 2)
+})
+
+test('a UTF-8 BOM is accepted', () => {
+  const root = newRoot('bom')
+  write(
+    root,
+    'src/bom.py',
+    '\uFEFF"""BOM."""\n\ndef run():\n    """Runs."""\n    return 1\n',
+  )
+  const result = run(root, ['.'])
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+})
+
+test('falls back from an old python3 to a working python', () => {
+  const found = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' })
+  assert.equal(found.status, 0, found.stderr)
+  const real = found.stdout.trim()
+  const root = newRoot('fallback')
+  write(root, 'src/clean.py', cleanFile())
+  const bin = path.join(root, 'bin')
+  mkdirSync(bin, { recursive: true })
+  const old = path.join(bin, 'python3')
+  writeFileSync(
+    old,
+    '#!/bin/sh\necho "python helper requires Python 3.10 or newer (found 3.9)" >&2\nexit 2\n',
+  )
+  chmodSync(old, 0o755)
+  const wrapper = path.join(bin, 'python')
+  writeFileSync(wrapper, `#!/bin/sh\nexec "${real}" "$@"\n`)
+  chmodSync(wrapper, 0o755)
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+  delete env.PYTHON
+  const result = run(root, ['.'], env)
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+})
+
+test('does not ignore a source folder named env', () => {
+  const root = newRoot('env-dir')
+  write(root, 'src/env/long.py', `value = "${'a'.repeat(80)}"\n`)
+  const result = run(root, ['.', '--json'])
+  assert.equal(result.status, 1, result.stderr)
+  const parsed = JSON.parse(result.stdout)
+  assert.ok(parsed.problems.some((item) => item.file === 'src/env/long.py' && item.rule === 'python-line-length'))
 })
 
 test('audit never executes target code', () => {

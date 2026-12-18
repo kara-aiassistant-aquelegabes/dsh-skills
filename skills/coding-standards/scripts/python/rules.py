@@ -121,7 +121,8 @@ def check_negated_is(node, add):
         add(
             "python-singletons",
             node.lineno,
-            "use `x is not None` instead of `not x is None`",
+            "write is None or is not None directly instead of "
+            "negating the comparison",
         )
 
 

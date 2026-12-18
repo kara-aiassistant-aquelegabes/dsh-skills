@@ -9,19 +9,26 @@ import rules
 
 NOQA = re.compile(r"#\s*noqa\b", re.IGNORECASE)
 DUNDER_ASSIGN = re.compile(r"^__[a-z0-9_]+__$")
+STRING_TYPES = {
+    tokenize.STRING,
+    getattr(tokenize, "FSTRING_START", -1),
+    getattr(tokenize, "FSTRING_MIDDLE", -1),
+    getattr(tokenize, "FSTRING_END", -1),
+}
 
 
 def collect_findings(
     tree, text, line_length=79, comment_line_length=72
 ):
     """Return style findings sorted by line, rule and message."""
-    lines = text.splitlines()
+    lines = text.split("\n")
     tokens = list(
         tokenize.generate_tokens(io.StringIO(text).readline)
     )
     noqa_lines = set()
     comment_lines = set()
     indent_tokens = []
+    string_body_lines = set()
     for token in tokens:
         if token.type == tokenize.COMMENT:
             if NOQA.search(token.string):
@@ -31,6 +38,13 @@ def collect_findings(
                 comment_lines.add(token.start[0])
         elif token.type == tokenize.INDENT:
             indent_tokens.append(token)
+        elif (
+            token.type in STRING_TYPES
+            and token.start[0] < token.end[0]
+        ):
+            string_body_lines.update(
+                range(token.start[0] + 1, token.end[0] + 1)
+            )
 
     findings = []
 
@@ -49,7 +63,9 @@ def collect_findings(
         comment_line_length,
         add,
     )
-    add_indentation_findings(lines, indent_tokens, add)
+    add_indentation_findings(
+        lines, indent_tokens, string_body_lines, add
+    )
     add_import_findings(tree, add)
     rules.add_any_findings(tree, add)
     rules.add_programming_findings(tree, add)
@@ -159,9 +175,13 @@ def add_line_findings(
             add("python-line-length", number, message)
 
 
-def add_indentation_findings(lines, indent_tokens, add):
+def add_indentation_findings(
+    lines, indent_tokens, string_body_lines, add
+):
     """Check tabs and indentation levels."""
     for number, line in enumerate(lines, 1):
+        if number in string_body_lines:
+            continue
         leading = line[: len(line) - len(line.lstrip(" \t"))]
         if "\t" in leading:
             add(

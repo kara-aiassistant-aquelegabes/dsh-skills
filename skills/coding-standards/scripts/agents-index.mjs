@@ -22,7 +22,6 @@ const IGNORED_DIRS = new Set([
   '__pycache__',
   '.venv',
   'venv',
-  'env',
   '.mypy_cache',
   '.pytest_cache',
   '.ruff_cache',
@@ -226,7 +225,8 @@ function readSourceFiles(folder) {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     if (!entry.isFile() || !isSourceFile(entry.name)) continue
     const fullPath = path.join(folder, entry.name)
-    const text = readFileSync(fullPath, 'utf8')
+    const raw = readFileSync(fullPath, 'utf8')
+    const text = path.extname(entry.name).toLowerCase() === '.py' ? normalizePythonText(raw) : raw
     files.push({ name: entry.name, fullPath, text, lines: countPhysicalLines(text) })
   }
   files.sort((left, right) => left.name.localeCompare(right.name))
@@ -245,6 +245,10 @@ function countPhysicalLines(text) {
   const lines = text.split('\n')
   if (text.endsWith('\n')) lines.pop()
   return lines.length
+}
+
+function normalizePythonText(text) {
+  return text.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n')
 }
 
 function display(filePath) {

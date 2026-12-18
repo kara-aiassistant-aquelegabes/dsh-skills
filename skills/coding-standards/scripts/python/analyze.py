@@ -64,6 +64,7 @@ def main():
 
 def analyze_text(relative, text, line_length, comment_line_length):
     """Analyze one file without executing it."""
+    text = normalize_text(text)
     try:
         tree = ast.parse(text, filename=relative)
     except (SyntaxError, ValueError) as error:
@@ -73,7 +74,7 @@ def analyze_text(relative, text, line_length, comment_line_length):
             "findings": [style.syntax_finding(error)],
         }
 
-    lines = text.splitlines()
+    lines = text.split("\n")
     try:
         found_functions = index_functions.extract_functions(
             tree, lines
@@ -100,6 +101,13 @@ def analyze_text(relative, text, line_length, comment_line_length):
         "functions": found_functions,
         "findings": findings,
     }
+
+
+def normalize_text(text):
+    """Strip a leading BOM and normalize line endings."""
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 if __name__ == "__main__":

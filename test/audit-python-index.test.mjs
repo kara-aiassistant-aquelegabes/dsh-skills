@@ -60,6 +60,13 @@ test('a folder with two Python files requires a current AGENTS index', () => {
   assert.ok(driftParsed.problems.some((item) => item.rule === 'agents-index' && /out of date/u.test(item.message)))
 })
 
+test('a single small Python file at the project root does not require an index', () => {
+  const root = newRoot('root-file')
+  write(root, 'manage.py', '"""Manage."""\n\ndef main():\n    """Runs main."""\n    return 1\n')
+  const result = run(AUDIT, root, ['.'])
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+})
+
 test('a Python file above 400 lines is reported at line 401', () => {
   const root = newRoot('long')
   const lines = [
@@ -83,12 +90,28 @@ test('a Python file above 400 lines is reported at line 401', () => {
   assert.match(problem.message, /405 lines/u)
 })
 
-test('missing agents-index script becomes an actionable problem', () => {
+test('missing agents-index script exits 2 with an actionable message', () => {
   const root = newRoot('missing-index')
   write(root, 'src/clean.py', '"""Clean."""\n\ndef clean():\n    """Returns one."""\n    return 1\n')
   const result = run(AUDIT, root, ['.', '--agents-index', path.join(root, 'missing.mjs')])
-  assert.equal(result.status, 1)
-  assert.match(result.stdout, /agents-index script not found/u)
+  assert.equal(result.status, 2)
+  assert.match(result.stderr, /audit-python: agents-index script not found/u)
+})
+
+test('agents-index environment failures exit 2', () => {
+  const root = newRoot('index-env')
+  write(root, 'src/a.py', '"""A."""\n\ndef a():\n    """A."""\n    return 1\n')
+  write(root, 'src/b.py', '"""B."""\n\ndef b():\n    """B."""\n    return 1\n')
+  write(root, 'src/AGENTS.md', '# src\n\n<!-- agents-index:begin -->\n<!-- agents-index:end -->\n')
+  const fake = path.join(root, 'fake-agents-index.mjs')
+  write(
+    root,
+    'fake-agents-index.mjs',
+    "console.error('agents-index: cannot find a compatible typescript compiler API');\nprocess.exit(2);\n",
+  )
+  const result = run(AUDIT, root, ['.', '--agents-index', fake])
+  assert.equal(result.status, 2)
+  assert.match(result.stderr, /audit-python: agents-index could not run: cannot find a compatible typescript compiler API/u)
 })
 
 test('missing Python interpreter exits 2 with an actionable message', () => {

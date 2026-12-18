@@ -62,9 +62,9 @@ Every finding has `skill` set to `coding-standards`.
 | --- | --- |
 | `source-file-length` | A `.py` file above 400 physical lines, including tests. Reported at line 401. |
 | `no-any` | `typing.Any` or `typing_extensions.Any` in annotations or expressions, including an imported alias and a `typing.Any` attribute. Use `object` and narrow it. |
-| `agents-index` | A folder with two or more `.py` files or any `.py` above 200 lines must have `AGENTS.md`; missing descriptions and drift from `agents-index.mjs --check --recursive` are reported. |
+| `agents-index` | A folder with two or more `.py` files or any `.py` above 200 lines must have `AGENTS.md`; missing descriptions and drift from `agents-index.mjs --check` are reported. Missing or unusable `agents-index` or its interpreter exits 2 as an environment error. |
 | `python-line-length` | Code lines above `--line-length`; comment and docstring lines above 72. |
-| `python-indentation` | A tab in leading whitespace, mixed tabs and spaces, or a block indent that is not a multiple of four spaces. |
+| `python-indentation` | A tab in leading whitespace outside a string, or a block indent that is not a multiple of four spaces. Inconsistent mixed indentation is a syntax error and is reported as `python-syntax`. |
 | `python-trailing-whitespace` | Space or tab at the end of a line. |
 | `python-imports` | Wildcard `from module import *`, multiple modules in one `import`, and a top-level import after non-import module code. |
 | `python-naming` | Functions, methods and arguments outside `snake_case`; classes outside `CapWords`; instance methods whose first argument is not `self`; `classmethod` whose first argument is not `cls`; one-character names `l`, `O` and `I`. Dunder methods and `staticmethod` are exempt from the receiver check. |
@@ -92,10 +92,11 @@ Every finding has `skill` set to `coding-standards`.
   then `python`. Python 3.10 or newer is required. Missing Python is an
   environment error (exit 2), not a finding.
 - The `agents-index` rule counts only `.py` files for its threshold, then runs
-  `agents-index.mjs --check --recursive` on the whole target. In a mixed
-  project with JS/TS files, that generator also needs TypeScript when a
-  JS/TS file is present.
-- Files under `.git`, `node_modules`, `.venv`, `venv`, `env`, `__pycache__`,
+  `agents-index.mjs --check` only on the folders that qualify or already
+  carry a managed index. A single small Python file at the project root does
+  not require an index. In a mixed project, a selected folder that also has
+  JS/TS files makes the generator require TypeScript.
+- Files under `.git`, `node_modules`, `.venv`, `venv`, `__pycache__`,
   `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `build`, `dist`, `coverage`,
   `vendor` and `.tox` are ignored. `.pyi` type stubs are not Python source
   modules for this audit.

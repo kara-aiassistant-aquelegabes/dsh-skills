@@ -16,7 +16,6 @@ const IGNORED_DIRS = new Set([
   'node_modules',
   '.venv',
   'venv',
-  'env',
   '__pycache__',
   '.mypy_cache',
   '.pytest_cache',
@@ -128,7 +127,7 @@ function walk(root, relativeDir, files) {
     if (!entry.isFile()) continue
     if (path.extname(entry.name).toLowerCase() !== '.py') continue
     if (!isFile(full)) continue
-    const text = readFileSync(full, 'utf8')
+    const text = normalizePythonText(readFileSync(full, 'utf8'))
     files.push({ relative, fullPath: full, text, lines: countPhysicalLines(text) })
   }
 }
@@ -146,4 +145,8 @@ function countPhysicalLines(text) {
   const lines = text.split('\n')
   if (text.endsWith('\n')) lines.pop()
   return lines.length
+}
+
+function normalizePythonText(text) {
+  return text.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n')
 }

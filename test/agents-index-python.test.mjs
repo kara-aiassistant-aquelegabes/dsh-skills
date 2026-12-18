@@ -153,6 +153,17 @@ test('python-only folders do not require TypeScript', () => {
   assert.equal(existsSync(path.join(root, 'vendor/AGENTS.md')), false)
 })
 
+test('does not skip a source folder named env and accepts a UTF-8 BOM', () => {
+  const root = fixture({
+    'env/a.py': '\uFEFF"""A."""\n\ndef a():\n    """A."""\n    return 1\n',
+    'env/b.py': '"""B."""\n\ndef b():\n    """B."""\n    return 1\n',
+  })
+  const result = run(root, ['--write', '--recursive', '.'])
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(existsSync(path.join(root, 'env/AGENTS.md')), true)
+  assert.match(read(root, 'env/AGENTS.md'), /\| `a` \| 3-5 \| none \| A\. \|/u)
+})
+
 test('reports a missing Python interpreter with an actionable message', () => {
   const root = fixture({ 'src/a.py': 'def a():\n    """A."""\n    return 1\n' })
   const env = { ...process.env, PYTHON: '/nonexistent/python-for-test' }

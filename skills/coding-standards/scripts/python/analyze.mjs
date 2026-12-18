@@ -37,6 +37,7 @@ export function analyzePythonFiles(files, options = {}) {
   })
   const explicit = process.env.PYTHON
   const candidates = explicit ? [explicit] : ['python3', 'python']
+  const failures = []
 
   for (const candidate of candidates) {
     const result = spawnSync(candidate, ['-B', ANALYZER], {
@@ -47,6 +48,7 @@ export function analyzePythonFiles(files, options = {}) {
     })
     if (result.error) {
       if (result.error.code === 'ENOENT') {
+        failures.push(`${candidate} was not found`)
         continue
       }
       throw new Error(`cannot run Python helper with ${candidate}: ${result.error.message}`)
@@ -54,9 +56,8 @@ export function analyzePythonFiles(files, options = {}) {
     const stderr = (result.stderr ?? '').trim()
     if (result.status !== 0) {
       if (stderr.includes('requires Python 3.10')) {
-        throw new PythonUnavailableError(
-          `cannot find a usable Python 3.10+ interpreter (${candidate}): ${stderr}; set PYTHON to a Python 3.10+ interpreter`,
-        )
+        failures.push(`${candidate}: ${stderr}`)
+        continue
       }
       const detail = stderr || `exit code ${result.status}`
       throw new Error(`Python analyzer failed: ${detail}`)
@@ -73,8 +74,8 @@ export function analyzePythonFiles(files, options = {}) {
     return parsed.files
   }
 
-  const reason = explicit ? `PYTHON=${explicit} was not found` : 'no python3 or python command was found on PATH'
+  const detail = failures.length > 0 ? ` (${failures.join('; ')})` : ''
   throw new PythonUnavailableError(
-    `cannot find Python 3.10+ (${reason}); set PYTHON to a Python 3.10+ interpreter or install Python 3.10+`,
+    `cannot find Python 3.10+${detail}; set PYTHON to a Python 3.10+ interpreter or install Python 3.10+`,
   )
 }
