@@ -1,5 +1,73 @@
 # Changelog
 
+## 0.10.0 - 2026-12-18
+
+### Added
+
+- `dsh-plugin-standards/references/host-services.md` covers the minimal
+  `PluginContext` for `apply(ctx, rawConfig)`, the typed `ctx.get` accessor,
+  the DSH 0.3.0-rc.1 service shapes (`agents`, `sessionPersistence`,
+  `workspaceRegistry`, `sessionTitle`, `userQuestions`, `attachments`, `llm`,
+  `webServer`, `tools` and `agentDefaultModel`), peer and dev dependency
+  rules, boundary casts, ambient `.d.ts` declarations for untyped dependencies
+  and test context doubles.
+- `dsh-plugin-standards/scripts/init-ts-plugin.mjs` and
+  `scripts/scaffold/templates.mjs` write and check the canonical TypeScript
+  plugin scaffold: four tsconfig files, a vendored `scripts/build-client.mjs`,
+  the Node 24 CI workflow with lockfile guard and dist check, and merged
+  `package.json` entry points, files, engines, scripts and toolchain pins.
+- `build-client.mjs` accepts embedded defaults and `--emit-script` to emit a
+  self-contained vendored copy generated with the plugin id, entry and output
+  paths.
+- `dsh-plugin-standards/assets/client-test-harness.ts` ships a copyable offline
+  harness that loads a built lazy-CJS bundle with React and primitive stubs,
+  supports forced hook states and recorded setters, captures slot and locale
+  registrations and renders component trees.
+- `dsh-plugin-standards/scripts/check-plugin.mjs` runs the full compliance
+  suite in one command: `audit`, `form-schema`, `client-bundle` and `scaffold`
+  checks with a required-check matrix, aggregated `--json` output, clear exit
+  codes and failures when a required check cannot run.
+- `audit-plugin` adds the `lockfile-links` rule for local `link: true` entries
+  and parent-relative `resolved` paths, and exposes `distFreshness` status in
+  its JSON output. Text output distinguishes verified from skipped freshness.
+- `dsh-plugin-standards` form schema checks validate `hintKey` in every locale
+  and `field.section` against `SECTIONS`, reporting unknown sections and
+  unused sections with new `field-section` and `section-unused` rules.
+- `settings-pages.md` adds the switch placement decision table and a worked
+  Options-tab sections test example; `form-schema.md` documents hidden
+  `FIELDS` entries and non-volatile legacy and mirror fields.
+- `coding-standards/scripts/agents-index/threshold.mjs` shares source-file
+  classification and the folder threshold between the index generator and the
+  Python audit; qualifying data-only folders now receive an `AGENTS.md` with a
+  managed data-folder note and `--check` fails until it exists.
+- New tests cover numeric kinds, hint and section validation, hidden
+  volatile and non-volatile legacy fields, data-only folders, lockfile links,
+  dist freshness states, scaffold generation, client test harness behavior,
+  native Button rendering and the complete check-plugin suite.
+
+### Changed
+
+- `check-form-schema.mjs` applies numeric `min`, `max` and `step` checks only
+  to number fields; text, area, select, boolean and model fields are never
+  required to carry bounds, and the docs explain that schemastery string bounds
+  validate length while union bounds are inert metadata.
+- All copyable component assets (`searchable-select.js`,
+  `searchable-multi-select.js` and `resizable-log.js`) accept and render the
+  native `Button` atom instead of raw `<button>` elements, and their reference
+  examples pass it in the dependency object.
+- `audit-plugin` treats untracked or ignored `dist/` files as problems when
+  `package.json` references `dist`, reports modified, deleted, staged and
+  untracked output through `git status`, and delegates missing or outdated
+  `AGENTS.md` indexes to `agents-index.mjs --check --recursive`.
+- The Python analyzer classifies an old interpreter that exits before reading
+  stdin (`EPIPE`) by probing it with empty input, so fallback from an old
+  `python3` to `python` is stable.
+- `dsh-plugin-standards` docs now state that plugin repositories vendor their
+  own generated `scripts/build-client.mjs`; CI needs no `dsh-skills` checkout.
+  The vendored script stays under the 400-line ceiling.
+- SKILL files, AGENTS.md, README, plugin-audit.md, build-and-ci.md and
+  client-bundling.md document the new tools, rules and reference files.
+
 ## 0.9.0 - 2026-12-18
 
 ### Added
