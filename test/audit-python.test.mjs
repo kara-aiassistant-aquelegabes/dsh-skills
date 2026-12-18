@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
+import { analyzePythonFiles } from '../skills/coding-standards/scripts/python/analyze.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPT = path.join(ROOT, 'skills/coding-standards/scripts/audit-python.mjs')
@@ -251,6 +252,38 @@ test('falls back from an old python3 to a working python', () => {
   delete env.PYTHON
   const result = run(root, ['.'], env)
   assert.equal(result.status, 0, result.stdout + result.stderr)
+})
+
+test('falls back when an old python3 exits before reading a large payload', () => {
+  const found = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' })
+  assert.equal(found.status, 0, found.stderr)
+  const real = found.stdout.trim()
+  const root = newRoot('fallback-large')
+  const bin = path.join(root, 'bin')
+  mkdirSync(bin, { recursive: true })
+  const old = path.join(bin, 'python3')
+  writeFileSync(
+    old,
+    '#!/bin/sh\necho "python helper requires Python 3.10 or newer (found 3.9)" >&2\nexit 2\n',
+  )
+  chmodSync(old, 0o755)
+  const wrapper = path.join(bin, 'python')
+  writeFileSync(wrapper, `#!/bin/sh\nexec "${real}" "$@"\n`)
+  chmodSync(wrapper, 0o755)
+  const previousPath = process.env.PATH
+  const previousPython = process.env.PYTHON
+  process.env.PATH = `${bin}:${previousPath}`
+  delete process.env.PYTHON
+  try {
+    const payload = 'x = 1\n'.repeat(20000)
+    const results = analyzePythonFiles([{ relative: 'big.py', text: payload }])
+    assert.equal(results.length, 1)
+    assert.equal(results[0].relative, 'big.py')
+  } finally {
+    process.env.PATH = previousPath
+    if (previousPython === undefined) delete process.env.PYTHON
+    else process.env.PYTHON = previousPython
+  }
 })
 
 test('does not ignore a source folder named env', () => {
