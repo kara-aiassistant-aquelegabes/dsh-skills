@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  test:
+  test-python:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -23,3 +23,11 @@ jobs:
         run: npm ci
       - name: Test
         run: npm test
+
+  test:
+    name: test
+    needs: test-python
+    runs-on: ubuntu-latest
+    steps:
+      - name: Matrix passed
+        run: echo "Python test matrix passed"
