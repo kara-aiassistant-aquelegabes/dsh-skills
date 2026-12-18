@@ -13,8 +13,8 @@ reference applies them to the DSH host boundary.
 
 ## Checked version
 
-Checked against DSH 0.3.0-rc.1, from the declarations installed under
-`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/`.
+Checked against DSH 0.3.0-rc.1, from the declarations bundled with the
+installed `@deepseek-ai/dsh` package (`node_modules/@deepseek-ai/*/lib/types/`).
 Those declarations describe internal host types and may change between DSH
 releases. Re-read the installed `.d.ts` files after upgrading DSH before
 changing a service interface, a method signature, or a cast. When the
