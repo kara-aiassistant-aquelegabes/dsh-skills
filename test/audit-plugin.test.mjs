@@ -102,6 +102,27 @@ function violationFixture() {
     ),
   );
   write(root, 'config.json', '{ "limit": 3 }\n');
+  write(
+    root,
+    'package-lock.json',
+    JSON.stringify(
+      {
+        name: '@test/violation-plugin',
+        version: '1.0.0',
+        lockfileVersion: 3,
+        packages: {
+          '': { name: '@test/violation-plugin', version: '1.0.0' },
+          'node_modules/@deepseek-ai/dsh-tools': {
+            resolved:
+              '../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-tools',
+            link: true,
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  );
   write(root, 'dist/index.js', 'export const Config = { type: "object", meta: {}, dict: {} };\n');
   write(root, 'dist/client.js', clientBundle(['en', 'pt-BR', 'es', 'zh']));
   write(
@@ -153,11 +174,14 @@ test('clean plugin exits 0 and reports no problems', () => {
   const result = run(root, ['.']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^ok: no problems found \(2 source files\)/mu);
+  assert.match(result.stdout, /; dist freshness skipped/u);
   const json = run(root, ['.', '--json']);
   assert.equal(json.status, 0, json.stderr);
   const parsed = JSON.parse(json.stdout);
   assert.equal(parsed.ok, true);
   assert.deepEqual(parsed.problems, []);
+  assert.equal(parsed.distFreshness.status, 'skipped');
+  assert.match(parsed.distFreshness.message, /not inside a git worktree/u);
   assert.deepEqual(parsed.summary, { problems: 0, files: 2 });
   assert.ok(Array.isArray(parsed.warnings));
   assert.ok(parsed.warnings.every((warning) => warning.rule === 'dist-freshness'));
@@ -181,6 +205,11 @@ test('violation fixture reports every rule in text and JSON form', () => {
   assert.match(text.stdout, /files must include "config\.json"/u);
   assert.match(text.stdout, /files entry "missing\.txt" does not exist/u);
   assert.match(text.stdout, /exports target "\.\/dist\/missing\.js" does not exist/u);
+  assert.match(
+    text.stdout,
+    /^package-lock\.json:\d+: lockfile-links \(dsh-plugin-standards\) local link entry/mu,
+  );
+  assert.match(text.stdout, /regenerate the lockfile from a clean node_modules tree/u);
 
   const json = run(root, ['.', '--json']);
   assert.equal(json.status, 1);
@@ -200,6 +229,7 @@ test('violation fixture reports every rule in text and JSON form', () => {
   assert.equal(skills['source-file-length'], 'coding-standards');
   assert.equal(skills['client-controls'], 'dsh-plugin-standards');
   assert.equal(skills['locale-ids'], 'dsh-plugin-standards');
+  assert.equal(skills['lockfile-links'], 'dsh-plugin-standards');
 });
 
 test('settings slot without a Config module is reported', () => {
@@ -222,21 +252,30 @@ test('dirty tracked dist is reported and clean committed dist passes', () => {
   assert.equal(git(root, ['init', '-q']).status, 0);
   assert.equal(git(root, ['add', '.']).status, 0);
   assert.equal(git(root, ['commit', '-qm', 'init']).status, 0);
+  const cleanText = run(root, ['.']);
+  assert.equal(cleanText.status, 0, cleanText.stderr);
+  assert.match(cleanText.stdout, /^ok: no problems found \(2 source files\); dist freshness verified/mu);
   const clean = run(root, ['.', '--json']);
   assert.equal(clean.status, 0, clean.stderr);
   const before = JSON.parse(clean.stdout);
   assert.deepEqual(before.problems, []);
+  assert.deepEqual(before.distFreshness, { status: 'verified' });
   assert.ok(before.warnings.every((warning) => warning.rule !== 'dist-freshness'));
 
   write(root, 'dist/index.js', `${readFileSync(path.join(root, 'dist/index.js'), 'utf8')}\n// drift\n`);
+  write(root, 'dist/extra.js', 'export const extra = 1;\n');
   const dirty = run(root, ['.', '--json']);
   assert.equal(dirty.status, 1);
   const parsed = JSON.parse(dirty.stdout);
-  const problem = parsed.problems.find((item) => item.rule === 'dist-freshness');
-  assert.ok(problem, JSON.stringify(parsed));
-  assert.equal(problem.file, 'dist/index.js');
-  assert.equal(problem.skill, 'dsh-plugin-standards');
-  assert.match(problem.message, /run the build and commit dist/u);
+  assert.equal(parsed.distFreshness.status, 'dirty');
+  assert.ok(parsed.distFreshness.message);
+  const tracked = parsed.problems.find((item) => item.rule === 'dist-freshness' && item.file === 'dist/index.js');
+  assert.ok(tracked, JSON.stringify(parsed));
+  assert.equal(tracked.skill, 'dsh-plugin-standards');
+  assert.match(tracked.message, /run the build and commit dist/u);
+  const untracked = parsed.problems.find((item) => item.rule === 'dist-freshness' && item.file === 'dist/extra.js');
+  assert.ok(untracked, JSON.stringify(parsed));
+  assert.match(untracked.message, /dist file is not tracked by git; commit the build output/u);
 });
 
 test('a missing agents-index script becomes a problem, not a crash', () => {

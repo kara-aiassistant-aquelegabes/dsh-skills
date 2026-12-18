@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 11 references, 4 assets, 11 scripts |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 11 references, 4 assets, 15 scripts |
 | `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 12 scripts |
 
 ### dsh-plugin-standards tools
@@ -50,7 +50,8 @@ repository root.
   contract and parity rules between the Host `Config` schema, client `FIELDS`,
   defaults, bounds, volatile paths and locale dictionaries.
 - `skills/dsh-plugin-standards/references/plugin-audit.md`: one-pass compliance
-  audit, its rules and source skills, JSON output and limits.
+  audit, the one-command compliance suite, their rules and source skills, JSON
+  output and limits.
 - `skills/dsh-plugin-standards/scripts/build-client.mjs`: bundles a client
   entry with esbuild, wraps it in the module loader registration, verifies
   externals and compares bytes with `--check`.
@@ -67,6 +68,15 @@ repository root.
   evaluate metadata offline.
 - `skills/dsh-plugin-standards/scripts/audit-plugin.mjs`: CLI for the one-pass
   static compliance audit of a DSH plugin.
+- `skills/dsh-plugin-standards/scripts/check-plugin.mjs`: CLI for the
+  one-command compliance suite over a DSH plugin.
+- `skills/dsh-plugin-standards/scripts/check-plugin/run.mjs`: required-check
+  matrix, child CLI execution and aggregation for the compliance suite.
+- `skills/dsh-plugin-standards/scripts/check-plugin/invoke.mjs`: child process
+  execution, environment error and JSON parsing helpers for the compliance
+  suite.
+- `skills/dsh-plugin-standards/scripts/check-plugin/format.mjs`: text output
+  formatting for check lines, findings and summaries.
 - `skills/dsh-plugin-standards/scripts/audit/check.mjs`: audit orchestrator
   with source length, `any` and `agents-index` rules.
 - `skills/dsh-plugin-standards/scripts/audit/content.mjs`: locale ids, client
@@ -75,8 +85,8 @@ repository root.
   config reader and settings slot finders used by the audit.
 - `skills/dsh-plugin-standards/scripts/audit/text.mjs`: line counting and
   comment/literal/regex scanners for `any` and raw control detection.
-- `skills/dsh-plugin-standards/scripts/audit/package.mjs`: package files/exports
-  and committed `dist` freshness audit rules.
+- `skills/dsh-plugin-standards/scripts/audit/package.mjs`: package files/exports,
+  lockfile links and committed `dist` freshness audit rules.
 - `skills/dsh-plugin-standards/references/build-and-ci.md`: TypeScript layout
   and four tsconfig roles, Host and client build paths, committed `dist/`
   versus `prepare` and `allowBuilds`, package manifest, CI steps, and lockfile
@@ -165,7 +175,11 @@ repository root.
 - `test/check-form-schema.test.mjs`: offline tests for the form parity rules
   and their CLI exit codes.
 - `test/audit-plugin.test.mjs`: offline tests for the plugin audit rules, JSON
-  shape, git dist freshness and usage errors.
+  shape, `distFreshness`, git dist freshness and usage errors.
+- `test/audit-package.test.mjs`: offline tests for untracked, ignored and staged
+  dist freshness status plus the lockfile links rule.
+- `test/check-plugin.test.mjs`: offline tests for the compliance suite,
+  required-check matrix, JSON shape, exit codes and options.
 - `npm test`: runs the validator and the tests.
 
 Run `npm install` once, then `npm test` before every commit or pull request.

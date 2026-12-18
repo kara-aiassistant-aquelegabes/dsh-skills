@@ -89,8 +89,9 @@ say in the summary that the baseline skill was not installed.
   Host `Config` schema, numeric bounds and `step` and boolean defaults match
   the schema, and `scripts/check-form-schema.mjs` passes with `en`, `pt`,
   `es` and `zh` dictionaries.
-- Before closing plugin work, run `scripts/audit-plugin.mjs` over the plugin
-  and fix the reported problems.
+- Before closing plugin work, run `scripts/check-plugin.mjs` over the plugin
+  as the one compliance command and fix the reported problems. Use
+  `scripts/audit-plugin.mjs` for a focused static audit of the source rules.
 
 ## References
 
@@ -104,7 +105,7 @@ say in the summary that the baseline skill was not installed.
 | [references/i18n.md](references/i18n.md) | Adding copy, locale dictionaries, or localized plugin metadata |
 | [references/client-bundling.md](references/client-bundling.md) | Building, wrapping or checking the browser client bundle, its externals, `--check` in CI and package files |
 | [references/form-schema.md](references/form-schema.md) | Checking that `FIELDS`, volatile fields, bounds, defaults and locale keys match the Host `Config` schema |
-| [references/plugin-audit.md](references/plugin-audit.md) | Running the one-pass compliance audit over a plugin and interpreting its rule results |
+| [references/plugin-audit.md](references/plugin-audit.md) | Running the compliance audit or the one-command compliance suite over a plugin and interpreting its rule results |
 | [references/build-and-ci.md](references/build-and-ci.md) | Building or porting a DSH plugin to TypeScript, packaging `dist/`, or setting up its CI and lockfile |
 | [references/live-reload.md](references/live-reload.md) | Upgrading an installed plugin in a running host, changing `main` or `exports`, or diagnosing a reload that left no mount record |
 
@@ -183,11 +184,16 @@ candidates.
   not, settings stay in the Host Config schema, other tunables are in
   `config.json` when required, and the per-folder `AGENTS.md` index is
   current.
-- Confirm the built client bundle is current (`scripts/build-client.mjs
-  --check`) when the plugin ships one, and `scripts/check-form-schema.mjs`
-  passes when the form exports `FIELDS`.
-- Confirm `scripts/audit-plugin.mjs` reports no problems, or explain any
-  remaining warnings such as an untracked `dist/` outside git.
+- Confirm the built client bundle is current when the plugin ships one, and
+  the form schema parity check passes when the form exports `FIELDS`.
+  `scripts/check-plugin.mjs` runs both together with the static audit,
+  including `dist-freshness` and `lockfile-links`; use
+  `scripts/build-client.mjs --check` or `scripts/check-form-schema.mjs` for a
+  focused run.
+- Confirm `scripts/check-plugin.mjs` reports no problems, or explain any
+  remaining warnings. Untracked or ignored `dist/` files are problems when
+  `package.json` references `dist`; a `package-lock.json` local link is also a
+  problem.
 - Run the plugin's tests and any locale key parity test it has.
 - Confirm every new key exists in `en`, `pt`, `es`, and `zh`.
 - Confirm a settings page with categories has tabs, independent switches in
