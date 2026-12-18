@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.9.0 - 2026-12-18
+
+### Added
+
+- `coding-standards` Python support based on PEP 8 and PEP 257:
+  `references/python.md` covers layout, imports, whitespace, comments and
+  docstrings, naming, programming recommendations, type annotations without
+  `Any`, immutability, configuration and pytest. `references/python-audit.md`
+  documents the Python audit CLI and its rules.
+- `coding-standards/scripts/audit-python.mjs` runs static Python checks for
+  the 400-line ceiling, `typing.Any`, folder indexes, 79-column code and
+  72-column comment and docstring limits, indentation, trailing whitespace,
+  imports, naming, bare excepts, singleton comparisons, lambda assignments,
+  boolean comparisons, direct `type()` comparisons and syntax errors. It
+  offers text and JSON output, exit codes 0, 1 and 2, `--line-length`,
+  `--agents-index` and line-level `# noqa` suppression.
+- The shared Python analyzer (`scripts/python/analyze.py`, `style.py`,
+  `rules.py`, `functions.py` and a Node wrapper) uses only the Python
+  standard library and never executes project code.
+- `agents-index.mjs` indexes `.py` files with docstrings, leading comments,
+  decorators, async and nested functions and normalized parameters.
+  Python-only folders do not require TypeScript; the interpreter resolves
+  from `PYTHON`, then `python3`, then `python`.
+- Tests for Python index generation, audit rules, the index rule,
+  no-execution, missing interpreters and the installed skill copy.
+- CI runs the test suite on Python 3.10 and 3.12.
+
+### Changed
+
+- TypeScript resolution moved to `scripts/agents-index/typescript.mjs` and
+  loads lazily only when a folder contains JavaScript or TypeScript source;
+  existing flags and errors are preserved.
+- The Python audit treats missing or unusable `agents-index` and interpreter
+  errors as environment errors (exit 2), normalizes a UTF-8 BOM and line
+  endings, and does not ignore a source folder named `env`.
+- README, AGENTS.md, UPSTREAM.md and skill references document the Python
+  standards and tooling; `.gitignore` covers Python cache directories.
+
 ## 0.8.0 - 2026-12-17
 
 ### Added
