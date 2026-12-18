@@ -4,7 +4,8 @@
  *
  * Reports hand-written file length, `any` usage, AGENTS.md indexes, locale
  * dictionary ids and parity, raw client controls, config.json/config module
- * split, package.json files/exports coverage and committed dist freshness.
+ * split, package.json files/exports coverage, lockfile links and committed
+ * dist freshness.
  */
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -18,7 +19,7 @@ Run static compliance checks on a DSH plugin against coding-standards and
 dsh-plugin-standards rules.
 
 Options:
-  --json                  Print {ok, problems, warnings, summary} as JSON
+  --json                  Print {ok, problems, warnings, distFreshness, summary} as JSON
   --agents-index <path>   Override the agents-index.mjs script path
   --help                  Show this message
 
@@ -107,7 +108,13 @@ export async function main(argv = process.argv.slice(2)) {
         );
       }
       if (result.problems.length === 0) {
-        process.stdout.write(`ok: no problems found (${result.summary.files} source files)\n`);
+        const freshness =
+          result.distFreshness.status === 'verified'
+            ? '; dist freshness verified'
+            : result.distFreshness.status === 'skipped'
+              ? '; dist freshness skipped'
+              : '';
+        process.stdout.write(`ok: no problems found (${result.summary.files} source files)${freshness}\n`);
       } else {
         process.stderr.write(`${result.problems.length} problem(s) found\n`);
       }

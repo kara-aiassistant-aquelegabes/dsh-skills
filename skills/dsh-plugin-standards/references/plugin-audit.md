@@ -3,6 +3,8 @@
 `scripts/audit-plugin.mjs` runs the mechanical checks of this skill and
 `coding-standards` in one pass over a DSH plugin. It reads source, metadata and
 the git worktree; nothing in the plugin is executed and no file is modified.
+`scripts/check-plugin.mjs` runs the full compliance suite in one command: the
+audit plus the form schema, client bundle and TypeScript scaffold checks.
 
 ## Usage
 
@@ -15,7 +17,7 @@ node <skill-dir>/scripts/audit-plugin.mjs <plugin-dir> \
 
 Options:
 
-- `--json`: print `{ ok, problems, warnings, summary }`.
+- `--json`: print `{ ok, problems, warnings, distFreshness, summary }`.
 - `--agents-index <path>`: override the `agents-index.mjs` script path. The
   default is the sibling `coding-standards/scripts/agents-index.mjs` next to
   this skill.
@@ -32,6 +34,11 @@ Warnings use the same shape on stderr with a `warning: ` prefix. `--json`
 puts both lists in the object. Exit codes: `0` clean (warnings allowed), `1`
 problems found, `2` usage error.
 
+When there are no problems the text summary prints
+`ok: no problems found (N source files)`, followed by `; dist freshness
+verified` or `; dist freshness skipped` when a `dist/` directory exists and
+the check ran or was skipped.
+
 ```json
 {
   "ok": false,
@@ -45,11 +52,17 @@ problems found, `2` usage error.
     }
   ],
   "warnings": [],
+  "distFreshness": {
+    "status": "skipped",
+    "message": "not inside a git worktree; skipped committed dist freshness check"
+  },
   "summary": { "problems": 1, "files": 6 }
 }
 ```
 
 `summary.files` is the number of hand-written source and test files inspected.
+`distFreshness.status` is `verified`, `dirty`, `skipped` or `absent`; `message`
+explains a `dirty` or `skipped` result.
 
 ## Rules
 
@@ -57,12 +70,13 @@ problems found, `2` usage error.
 | --- | --- | --- |
 | `source-file-length` | `coding-standards` | Hand-written source and test files above 400 physical lines. Includes `src`, `test`, `scripts` and client source; excludes `dist`, `build`, `coverage`, `vendor`, `node_modules`, `.git`, `.d.ts`, minified files, fixtures, snapshots and data files. |
 | `no-any` | `coding-standards` | `any` type usage in `src/` and `test/` (`: any`, `<any>`, `as any`, `any[]`, generic and union positions) after stripping comments, strings and template literals. |
-| `agents-index` | `coding-standards` | Every folder with two or more direct source files or any file above 200 lines has an `AGENTS.md`; then runs `agents-index.mjs --check --recursive` and reports stdout/stderr failures, including a missing TypeScript compiler as an actionable problem. |
+| `agents-index` | `coding-standards` | Runs `agents-index.mjs --check --recursive` and reports its stdout/stderr; the threshold and drift live only in `agents-index.mjs`. A folder below the threshold is not reported. A missing `AGENTS.md` is `missing AGENTS.md; run agents-index.mjs --write --recursive`; a stale index is `AGENTS.md index is out of date; run agents-index.mjs --write --recursive`; missing descriptions and environment failures, including a missing TypeScript compiler, become actionable problems. |
 | `locale-ids` | `dsh-plugin-standards` | Dictionaries from the built client bundle or `locale/*.json`: exact `en`, `pt`, `es`, `zh` ids (rejecting `pt-BR`, `zh-CN` and others), equal flattened key sets. When `locale/` exists its files are validated even if the client bundle also carries dictionaries. A client UI with no dictionaries anywhere is reported. |
 | `client-controls` | `dsh-plugin-standards` | Client source has no raw `<select>`, `<button>` or `<input>` element or `h`/`create`/`createElement` factory for them, imports `@deepseek-ai/dsh-client-ui-primitives/client`, and uses the required native atoms when form metadata is available: `Switch` for boolean fields, `SegmentedTabs` for two or more tabs, `createSearchableSelect` or `SearchableSelect` plus `Menu` for model fields, and `Input` or `SettingsValueField` for non-boolean fields. Missing metadata is a warning, not a problem. |
 | `config-split` | `coding-standards` | When `config.json` exists, exactly one non-test source file reads or imports it; `config.ts`/`config.js` exports `Config` as a named export; a registered settings slot (`plugins.bundle.config`, `plugins.row.config`, `settings.section`) without a Config module is reported. |
 | `package-files` | `dsh-plugin-standards` | `package.json` `files` includes `dist` when `dist` exists or `main`/`exports` reference it, includes `config.json` when present, every exact `files` entry exists, and every `exports` target path exists or matches at least one file for wildcard targets. |
-| `dist-freshness` | `dsh-plugin-standards` | When `dist` exists and is tracked by git, `git diff --exit-code -- dist` must be clean; dirty files are reported. Outside a git worktree, or when `dist` is untracked, the rule is skipped with a warning. |
+| `lockfile-links` | `dsh-plugin-standards` | `package-lock.json`, when present, must parse as JSON and must not contain local link entries (`"link": true`) or `resolved` paths with `..` segments under `packages` or `dependencies`. Each finding points at the lockfile line and tells how to regenerate the lockfile from clean `node_modules`. A missing lockfile is silent. |
+| `dist-freshness` | `dsh-plugin-standards` | When `dist` exists and `package.json` references it through `main`, `types`, `exports` or `files`, every `dist` file must be tracked by git and match the working tree. Untracked or ignored files are problems with `dist file is not tracked by git; commit the build output`; modified, deleted, staged or added tracked files are problems with `committed dist differs from the working tree; run the build and commit dist (CI runs build and tests before audit)`. An untracked `dist` that the package does not reference, a missing git worktree and a failed git command are skipped with a warning. |
 
 ## Limits
 
@@ -79,11 +93,138 @@ problems found, `2` usage error.
 - `dist-freshness` proves the committed output matches the working tree only
   after the build and tests have run. Run the build first, for example
   `npm test` or `npm run build`, then run the audit in CI before committing or
-  diffing. The git diff covers tracked files; add new `dist` files to git
-  before relying on it.
+  diffing. It reports tracked changes and, when `package.json` references
+  `dist`, untracked or ignored files. A missing worktree or failed git command
+  leaves `distFreshness.status` at `skipped` with a warning.
+- `lockfile-links` parses the lockfile as JSON and uses a raw text search for
+  the approximate line. It does not validate registry versions or integrity
+  hashes.
 - `config-split` recognizes imports, `require`, `new URL('...config.json')` and
   `readFileSync`/`readFile` calls. A loader that builds the path indirectly is
   not detected.
+
+## One-command compliance suite
+
+`scripts/check-plugin.mjs` runs the suite over one plugin directory:
+
+```sh
+node <skill-dir>/scripts/check-plugin.mjs <plugin-dir>
+node <skill-dir>/scripts/check-plugin.mjs <plugin-dir> --json
+node <skill-dir>/scripts/check-plugin.mjs <plugin-dir> \
+  --config dist/config.js --fields test/metadata.mjs --locales test/locales.mjs
+```
+
+Checks run in this order: `audit`, `form-schema`, `client-bundle`, `scaffold`.
+The audit check runs the full audit in process, so `agents-index` and
+`lockfile-links` are part of it. The other checks invoke their sibling CLI with
+`--json` and parse the result. `build-client --check` builds in memory and
+compares bytes; it never writes to `dist/` or anywhere else in the plugin.
+
+Options:
+
+- `--json`: print `{ ok, checks, problems, warnings, summary }`.
+- `--agents-index <path>`: override the `agents-index.mjs` script path for the
+  audit.
+- `--config <path>`, `--client <path>`, `--fields <module>`, `--locales <module>`:
+  pass through to `check-form-schema.mjs`; relative paths resolve against the
+  plugin directory.
+- `--entry <file>`, `--out <file>`, `--id <package-id>`: pass through to the
+  client bundle check. Defaults are `src/client/entry.ts`, `dist/client.js` and
+  the `package.json` name; relative paths resolve against the plugin directory.
+- `--help`: usage and exit codes.
+
+Required-check matrix:
+
+| Check | Required when | Command | Failure behavior |
+| --- | --- | --- | --- |
+| `audit` | Always | in-process `auditPlugin()` | Problems fail the check; includes `agents-index` and `lockfile-links`. |
+| `form-schema` | `package.json` declares `dsh.client` or `exports["./client"]`, or `dist/client.js`/`client.js` exists | `check-form-schema.mjs --json` with the forwarded options | Exit `1` problems fail the check. Exit `2` becomes a `required-check-skipped` problem on a required check; on an optional check it is a skip with the reason. |
+| `client-bundle` | `src/client/entry.ts` exists or `--entry` is given | `build-client.mjs --check` with resolved entry, out and id | Exit `1` fails with `client-bundle-stale` at the output path. Exit `2` is an environment error and makes the suite exit `2`. A declared client with no entry and no `dist/client.js` bundle fails with `required-check-skipped`. Hand-written `client.js` or pre-built `dist/client.js` without an entry skips as optional. |
+| `scaffold` | Any `tsconfig*.json` exists, or `src/client/entry.ts` exists and the package declares a client | `init-ts-plugin.mjs <plugin-dir> --check --json` | Exit `1` problems fail the check. Exit `2` is an environment error and makes the suite exit `2`. A missing helper is a failed required check with `required-check-skipped`. |
+
+Optional checks that do not apply are skipped with a reason. A required check
+that cannot run (required skip or load error) produces a
+`{ rule: "required-check-skipped", message }` problem in that check and in the
+flattened problems list; the suite reports `ok: false`.
+
+JSON shape:
+
+```json
+{
+  "ok": false,
+  "checks": [
+    {
+      "name": "audit",
+      "required": true,
+      "status": "failed",
+      "problems": [
+        {
+          "file": "dist/index.js",
+          "line": 1,
+          "rule": "dist-freshness",
+          "skill": "dsh-plugin-standards",
+          "message": "dist file is not tracked by git; commit the build output"
+        }
+      ],
+      "warnings": [],
+      "distFreshness": { "status": "dirty", "message": "dist is not tracked by git" },
+      "summary": { "problems": 1, "files": 5 }
+    },
+    { "name": "form-schema", "required": true, "status": "passed", "problems": [], "warnings": [] },
+    {
+      "name": "client-bundle",
+      "required": false,
+      "status": "skipped",
+      "reason": "pre-built dist/client.js without a TypeScript entry; client bundle check not applicable",
+      "problems": [],
+      "warnings": []
+    },
+    {
+      "name": "scaffold",
+      "required": false,
+      "status": "skipped",
+      "reason": "no tsconfig*.json and no TypeScript client entry",
+      "problems": [],
+      "warnings": []
+    }
+  ],
+  "problems": [
+    {
+      "check": "audit",
+      "file": "dist/index.js",
+      "line": 1,
+      "rule": "dist-freshness",
+      "skill": "dsh-plugin-standards",
+      "message": "dist file is not tracked by git; commit the build output"
+    }
+  ],
+  "warnings": [],
+  "summary": { "checks": 4, "passed": 1, "failed": 1, "skipped": 2, "problems": 1, "warnings": 0 }
+}
+```
+
+Each check carries `name`, `required`, `status` (`passed`, `failed` or
+`skipped`), `reason` when skipped, `problems` and `warnings`. The audit check
+also carries `distFreshness` and `summary`. The top-level `problems` and
+`warnings` flatten every check finding with a `check` field plus its native
+fields. `ok` is `false` when any check fails or a required check is skipped.
+
+Text output prints one line per check (`audit: ok (N source files); dist
+freshness verified`, skipped lines with their reason), one detail line per
+problem, warnings on stderr with a `warning:` prefix, and a final summary:
+
+```text
+audit: failed (1 problem(s))
+form-schema: ok
+client-bundle: skipped (pre-built dist/client.js without a TypeScript entry; client bundle check not applicable)
+scaffold: skipped (no tsconfig*.json and no TypeScript client entry)
+audit: dist/index.js:1: dist-freshness (dsh-plugin-standards) dist file is not tracked by git; commit the build output
+1 problem(s) found; 1 check(s) failed
+```
+
+Exit codes: `0` clean, `1` problems found or a required check skipped, `2`
+usage or environment error (for example missing esbuild for the client bundle
+or an `init-ts-plugin` environment error).
 
 ## Running from both skills
 
@@ -94,6 +235,9 @@ run covers the mechanical checks of both:
 ```sh
 # From a dsh-skills checkout, against any plugin directory
 node skills/dsh-plugin-standards/scripts/audit-plugin.mjs /path/to/plugin
+
+# The full compliance suite in one command
+node skills/dsh-plugin-standards/scripts/check-plugin.mjs /path/to/plugin
 
 # The agents-index step it calls, runnable on its own
 node skills/coding-standards/scripts/agents-index.mjs /path/to/plugin --check --recursive
@@ -116,6 +260,15 @@ choices.
   control detection.
 - `scripts/audit/content.mjs`: locale ids, client controls and config split
   rules.
-- `scripts/audit/package.mjs`: package files/exports and dist freshness rules.
+- `scripts/audit/package.mjs`: package files/exports, lockfile links and dist
+  freshness rules.
+- `scripts/check-plugin.mjs`: CLI and option parsing for the one-command
+  compliance suite.
+- `scripts/check-plugin/run.mjs`: required-check matrix, check execution and
+  aggregation of problems, warnings and summary.
+- `scripts/check-plugin/invoke.mjs`: child process execution, environment
+  error and JSON parsing helpers.
+- `scripts/check-plugin/format.mjs`: text output formatting for check lines,
+  findings and summaries.
 - `scripts/form-schema/load.mjs`: bundle evaluation and locale loading shared
   with [form-schema.md](form-schema.md).

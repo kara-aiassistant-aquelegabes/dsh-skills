@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 import {
   DEFAULT_EXTERNALS,
+  emitClientScript,
   parseArgs,
+  renderClientScript,
   verifyBundle,
   wrapClient,
 } from '../skills/dsh-plugin-standards/scripts/build-client.mjs';
@@ -33,8 +35,12 @@ function fixture(files) {
   return root;
 }
 
-function run(cwd, args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8' });
+function run(cwd, args, env) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: env === undefined ? process.env : { ...process.env, ...env },
+  });
 }
 
 const ENTRY = [
@@ -160,12 +166,18 @@ test('parseArgs validates usage and resolves paths', () => {
   assert.throws(() => parseArgs([]), /missing --entry/u);
   assert.throws(() => parseArgs(['--nope']), /unknown option/u);
   assert.throws(() => parseArgs(['--entry']), /missing value for --entry/u);
+  assert.throws(() => parseArgs(['--emit-script', 'out.mjs']), /missing --id/u);
   const options = parseArgs([
     '--entry', 'a.ts', '--out', 'b.js', '--id', '@test/x', '--external', '@test/extra', '--external', 'react',
   ]);
   assert.equal(options.id, '@test/x');
   assert.ok(path.isAbsolute(options.entry));
   assert.deepEqual(options.externals, [...DEFAULT_EXTERNALS, '@test/extra']);
+  const emitted = parseArgs(['--emit-script', 'out.mjs', '--id', '@test/x']);
+  assert.equal(emitted.entry, 'src/client/entry.ts');
+  assert.equal(emitted.out, 'dist/client.js');
+  assert.ok(path.isAbsolute(emitted.emitScript));
+  assert.equal(emitted.emitScript, path.resolve(process.cwd(), 'out.mjs'));
 });
 
 test('cli usage errors and help use the documented exit codes', () => {
@@ -176,6 +188,53 @@ test('cli usage errors and help use the documented exit codes', () => {
   assert.match(missing.stderr, /entry file not found: missing\.ts/u);
   const help = run(root, ['--help']);
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /Usage: node build-client\.mjs/u);
+  assert.match(help.stdout, /Usage:\n  node build-client\.mjs --entry <file>/u);
   assert.match(help.stdout, /Exit codes: 0/u);
+});
+
+test('emit-script writes a self-contained copy with embedded defaults and does not build', () => {
+  const root = fixture({ 'src/client/entry.ts': ENTRY });
+  const result = run(root, ['--emit-script', 'scripts/build-client.mjs', '--id', '@test/embedded']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /client script: scripts\/build-client\.mjs \(\d+ bytes\)/u);
+  const emitted = readFileSync(path.join(root, 'scripts/build-client.mjs'), 'utf8');
+  assert.match(
+    emitted,
+    /const EMBEDDED_DEFAULTS = \{\n  entry: "src\/client\/entry\.ts",\n  out: "dist\/client\.js",\n  id: "@test\/embedded",\n\};/u,
+  );
+  assert.doesNotMatch(emitted, /^const EMBEDDED_DEFAULTS = null;/mu);
+  assert.equal(existsSync(path.join(root, 'dist/client.js')), false);
+
+  const direct = renderClientScript({ entry: 'a.ts', out: 'b.js', id: '@test/direct' });
+  assert.match(direct, /id: "@test\/direct"/u);
+  const file = path.join(root, 'scripts/direct.mjs');
+  const writeResult = emitClientScript({ path: file, entry: 'a.ts', out: 'b.js', id: '@test/direct' });
+  assert.equal(writeResult.status, 'written');
+  assert.equal(writeResult.path, file);
+  assert.equal(readFileSync(file, 'utf8'), direct);
+  assert.equal(run(root, ['--emit-script', 'scripts/x.mjs']).status, 2);
+  assert.equal(existsSync(path.join(root, 'scripts/x.mjs')), false);
+});
+
+test('an emitted script builds with no flags and supports --check', () => {
+  const root = fixture({ 'src/client/entry.ts': ENTRY });
+  const emitted = run(root, [
+    '--emit-script', 'scripts/build-client.mjs', '--id', '@test/emitted',
+    '--entry', 'src/client/entry.ts', '--out', 'dist/client.js',
+  ]);
+  assert.equal(emitted.status, 0, emitted.stderr);
+  const script = path.join(root, 'scripts/build-client.mjs');
+  const env = { ...process.env, DSH_SKILLS_ROOT: ROOT };
+  const build = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8', env });
+  assert.equal(build.status, 0, build.stderr);
+  assert.match(build.stdout, /client bundle: dist\/client\.js \(\d+ bytes\)/u);
+  const output = readFileSync(path.join(root, 'dist/client.js'), 'utf8');
+  assert.match(output, /id: "@test\/emitted"/u);
+  assert.match(output, /require\("react"\)/u);
+  const check = spawnSync(process.execPath, [script, '--check'], { cwd: root, encoding: 'utf8', env });
+  assert.equal(check.status, 0, check.stderr);
+  assert.match(check.stdout, /ok: dist\/client\.js is up to date/u);
+  const help = spawnSync(process.execPath, [script, '--help'], { cwd: root, encoding: 'utf8', env });
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--emit-script/u);
 });

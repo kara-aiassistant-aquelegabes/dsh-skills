@@ -24,8 +24,8 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 11 references, 4 assets, 11 scripts |
-| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 12 scripts |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 12 references, 5 assets, 17 scripts |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 13 scripts |
 
 ### dsh-plugin-standards tools
 
@@ -44,16 +44,25 @@ repository root.
 - `skills/dsh-plugin-standards/references/i18n.md`: required locales and
   dictionary registration.
 - `skills/dsh-plugin-standards/references/client-bundling.md`: lazy-CJS
-  registration contract, externals, the client build helper, `--check` in CI
-  and package files for a built client bundle.
+  registration contract, externals, the client build helper, embedded defaults
+  and `--emit-script`, `--check` in CI, package files for a built client bundle
+  and the bundled client test harness.
 - `skills/dsh-plugin-standards/references/form-schema.md`: form metadata
   contract and parity rules between the Host `Config` schema, client `FIELDS`,
   defaults, bounds, volatile paths and locale dictionaries.
 - `skills/dsh-plugin-standards/references/plugin-audit.md`: one-pass compliance
-  audit, its rules and source skills, JSON output and limits.
+  audit, the one-command compliance suite, their rules and source skills, JSON
+  output and limits.
 - `skills/dsh-plugin-standards/scripts/build-client.mjs`: bundles a client
   entry with esbuild, wraps it in the module loader registration, verifies
-  externals and compares bytes with `--check`.
+  externals, compares bytes with `--check` and renders or writes a vendored
+  copy with embedded defaults through `--emit-script`.
+- `skills/dsh-plugin-standards/scripts/init-ts-plugin.mjs`: CLI that writes or
+  checks the TypeScript plugin scaffold: four tsconfigs, generated vendored
+  client bundler, CI workflow and merged `package.json` fields.
+- `skills/dsh-plugin-standards/scripts/scaffold/templates.mjs`: canonical
+  tsconfig, workflow and `package.json` merge and validation templates used by
+  the scaffold.
 - `skills/dsh-plugin-standards/scripts/check-form-schema.mjs`: CLI that checks
   client form metadata against the Host `Config` schema and the four locale
   dictionaries.
@@ -67,6 +76,15 @@ repository root.
   evaluate metadata offline.
 - `skills/dsh-plugin-standards/scripts/audit-plugin.mjs`: CLI for the one-pass
   static compliance audit of a DSH plugin.
+- `skills/dsh-plugin-standards/scripts/check-plugin.mjs`: CLI for the
+  one-command compliance suite over a DSH plugin.
+- `skills/dsh-plugin-standards/scripts/check-plugin/run.mjs`: required-check
+  matrix, child CLI execution and aggregation for the compliance suite.
+- `skills/dsh-plugin-standards/scripts/check-plugin/invoke.mjs`: child process
+  execution, environment error and JSON parsing helpers for the compliance
+  suite.
+- `skills/dsh-plugin-standards/scripts/check-plugin/format.mjs`: text output
+  formatting for check lines, findings and summaries.
 - `skills/dsh-plugin-standards/scripts/audit/check.mjs`: audit orchestrator
   with source length, `any` and `agents-index` rules.
 - `skills/dsh-plugin-standards/scripts/audit/content.mjs`: locale ids, client
@@ -75,15 +93,20 @@ repository root.
   config reader and settings slot finders used by the audit.
 - `skills/dsh-plugin-standards/scripts/audit/text.mjs`: line counting and
   comment/literal/regex scanners for `any` and raw control detection.
-- `skills/dsh-plugin-standards/scripts/audit/package.mjs`: package files/exports
-  and committed `dist` freshness audit rules.
+- `skills/dsh-plugin-standards/scripts/audit/package.mjs`: package files/exports,
+  lockfile links and committed `dist` freshness audit rules.
 - `skills/dsh-plugin-standards/references/build-and-ci.md`: TypeScript layout
   and four tsconfig roles, Host and client build paths, committed `dist/`
-  versus `prepare` and `allowBuilds`, package manifest, CI steps, and lockfile
+  versus `prepare` and `allowBuilds`, package manifest, the
+  `init-ts-plugin.mjs` scaffold and vendoring sync, CI steps, and lockfile
   hygiene.
 - `skills/dsh-plugin-standards/references/live-reload.md`: upgrading a loaded
   plugin when `main` or `exports` changes, mount-record verification, host
   logger inspection, `ctx.logger` shape, and bridge cleanup.
+- `skills/dsh-plugin-standards/references/host-services.md`: minimal
+  `PluginContext` for `apply(ctx, rawConfig)`, typed `ctx.get` accessor, DSH
+  0.3.0-rc.1 host service shapes, boundary casts, ambient declarations for
+  untyped dependencies, and typing the context in tests.
 - `skills/dsh-plugin-standards/assets/searchable-select.js`: searchable
   single-select component built on the native `Menu`.
 - `skills/dsh-plugin-standards/assets/searchable-multi-select.js`: searchable
@@ -92,6 +115,9 @@ repository root.
   with vertical resize.
 - `skills/dsh-plugin-standards/assets/open-plugin-settings.js`: opens the
   bundle settings page from a sidebar page and scrolls to the settings root.
+- `skills/dsh-plugin-standards/assets/client-test-harness.ts`: offline harness
+  for bundled plugin clients; evaluates `dist/client.js`, captures slot and
+  locale registrations and renders component trees for assertions.
 
 ### coding-standards tools
 
@@ -123,6 +149,9 @@ repository root.
   functions, line ranges, parameters and comment descriptions.
 - `skills/coding-standards/scripts/agents-index/markdown.mjs`: table
   rendering, escaping, description reuse and managed-block updates.
+- `skills/coding-standards/scripts/agents-index/threshold.mjs`: shared source
+  extensions, ignored directories, line counting and folder threshold
+  predicate for `agents-index` and the Python audit.
 - `skills/coding-standards/scripts/agents-index/typescript.mjs`: TypeScript
   compiler resolution for `--typescript`, environment and sibling clones.
 - `skills/coding-standards/scripts/audit-python.mjs`: CLI for the static
@@ -161,11 +190,23 @@ repository root.
 - `test/audit-python-index.test.mjs`: offline tests for the Python index rule,
   the 400-line ceiling, missing scripts and missing Python.
 - `test/build-client.test.mjs`: offline tests for the client bundler wrapper,
-  externals verification and `--check`.
+  externals verification, `--check`, `--emit-script` and embedded defaults.
+- `test/init-ts-plugin.test.mjs`: offline tests for the scaffold writer,
+  package merge, `--check` problem rules, usage errors and the generated build
+  script.
+- `test/client-test-harness.test.mjs`: offline tests for the client test
+  harness asset, its registration, hooks, traversal helpers and error paths.
 - `test/check-form-schema.test.mjs`: offline tests for the form parity rules
   and their CLI exit codes.
 - `test/audit-plugin.test.mjs`: offline tests for the plugin audit rules, JSON
-  shape, git dist freshness and usage errors.
+  shape, `distFreshness`, git dist freshness and usage errors.
+- `test/audit-package.test.mjs`: offline tests for untracked, ignored and staged
+  dist freshness status plus the lockfile links rule.
+- `test/check-plugin.test.mjs`: offline tests for the compliance suite,
+  required-check matrix, JSON shape, exit codes and options.
+- `test/check-plugin-scaffold.test.mjs`: offline integration test for a
+  scaffolded TypeScript client plugin through all four compliance checks and
+  a broken `pretest` script.
 - `npm test`: runs the validator and the tests.
 
 Run `npm install` once, then `npm test` before every commit or pull request.

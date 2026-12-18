@@ -43,6 +43,67 @@ Use `SegmentedTabs` from
 - A switch that exists only to enable or configure another field stays next to
   that field. The switches tab holds independent on/off options; do not split a
   compound setting such as a custom-value switch and its value field.
+- Switch placement follows the decision table below.
+
+### Switch placement
+
+| Switch role | Placement | Example |
+|---|---|---|
+| Independent on/off option | Options tab, under the subsection for its behavior area | `mediaInGroups` (process images in groups) |
+| Master enable for the plugin or channel | Options tab | `enabled` (opens the channel) |
+| Enables or configures another field | Next to that field, outside the Options tab | a custom-value switch with its value field |
+| Action or trigger such as reset, pair, clear or sync | Next to the field or action it triggers, outside the Options tab; it is an operation, not a stored preference | `pairingReset` beside `pairingPhone` |
+| Modifies a neighboring window or list | With those fields | `quietExceptMentions` with `quietFrom` and `quietTo` |
+
+Options-tab fields carry a `section` key in their field descriptor. `SECTIONS`
+declares each section with a non-empty `key` and a localized `labelKey`, and
+the page renders the tab's fields grouped under those headings. A field whose
+`section` is missing from `SECTIONS`, or a section that no field uses, fails
+`scripts/check-form-schema.mjs`.
+
+### Options tab with sections
+
+A switch-only tab groups independent switches and master enables under one
+localized heading per behavior area. The client metadata names the section on
+each field and declares the headings in `SECTIONS`:
+
+```js
+export const TABS = [
+  { value: 'channel', labelKey: 'tabChannel' },
+  { value: 'options', labelKey: 'tabOptions' },
+];
+
+export const SECTIONS = [
+  { key: 'channel', labelKey: 'sectionChannel' },
+  { key: 'groups', labelKey: 'sectionGroups' },
+];
+
+export const FIELDS = [
+  { key: 'enabled', path: ['enabled'], kind: 'boolean', labelKey: 'enabled', defaultValue: false, tab: 'options', section: 'channel' },
+  { key: 'mediaInGroups', path: ['mediaInGroups'], kind: 'boolean', labelKey: 'media', defaultValue: true, tab: 'options', section: 'groups' },
+];
+```
+
+The Options tab renders one heading per `SECTIONS` entry used by its fields, in
+section order, from `SECTIONS[].labelKey`. A client test renders the tab
+through the plugin's client test harness and asserts the localized headings:
+
+```ts
+test('the options tab groups independent switches under localized sections', () => {
+  const { page, rendered } = pageWithTab('options', { values: { enabled: true, mediaInGroups: false } });
+  const panel = tabpanelOf(rendered);
+  const headings = findAll(panel, (node) => node.type === 'h3');
+  assert.deepEqual(
+    headings.map((node) => node.children?.[0]),
+    [dictValue(page.dictionaries.en, 'sectionChannel'), dictValue(page.dictionaries.en, 'sectionGroups')],
+  );
+});
+```
+
+`pageWithTab` renders a tab with draft values, `tabpanelOf` resolves the active
+tabpanel, `findAll` walks the rendered node tree, and `dictValue` resolves a
+dictionary key. Keep those helpers in the plugin's client harness, not in the
+test body.
 
 ## Fields
 
@@ -100,5 +161,19 @@ The fields a settings page edits through the settings service must be marked
 projects them into the form. A parsed volatile field is a schemastery reference
 read with `.get()`, so the Host half must resolve those references when it
 reads the configuration. Read the settings namespace on demand when a saved
-value has to take effect without remounting the plugin; keep non-volatile
-fields out of the form.
+value has to take effect without remounting the plugin. Non-volatile fields
+stay out of the form.
+
+A schema field that is not a direct page control has two routes:
+
+- Remove `.volatile()` for a legacy, internal or parsed-mirror field that is
+  not edited on the page. The field stays out of the form and out of its change
+  set, and a changed value applies only on the next plugin mount, which drops
+  live state such as a channel socket.
+- Keep `.volatile()` and add a hidden `FIELDS` entry (`hidden: true`) when the
+  page or a custom block saves the field and the saved value must apply live.
+  The field stays part of the form change set and its metadata stays covered by
+  `scripts/check-form-schema.mjs`.
+
+See [form-schema.md](form-schema.md#fields-that-are-not-page-controls) for the
+case list.
