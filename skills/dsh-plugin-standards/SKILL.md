@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-standards
-description: Use when creating or changing a DeepSeek Harness plugin's browser UI, including plugin settings pages, category tabs, single or multi-select fields, boolean switches, grouped toggle tabs, log viewers, sidebar panels, panel header actions, hide and show controls, and localized copy. Also use when reading, reviewing, or auditing existing plugin code against the Kara UI standards and when deciding whether other panels need visibility controls.
+description: Use when creating or changing a DeepSeek Harness plugin's browser UI, including plugin settings pages, category tabs, single or multi-select fields, boolean switches, grouped toggle tabs, log viewers, sidebar panels, panel header actions, hide and show controls, and localized copy. Also use when reading, reviewing, or auditing existing plugin code against the Kara UI standards and when deciding whether other panels need visibility controls. Also use when typing a DSH plugin's Host half: the narrow Cordis context for apply(ctx, rawConfig), typed ctx.get accessors, host service shapes, boundary casts, or ambient declarations for untyped dependencies.
 ---
 
 # DSH plugin standards
@@ -20,11 +20,17 @@ changing plugin code, host or browser, and apply both.
 `coding-standards` covers naming, function size, immutability, error handling,
 comments and JSDoc, file length, TypeScript, configuration modules, the
 per-folder `AGENTS.md` index, tests and review. This skill covers browser
-controls, settings slots, locale dictionaries, sidebar pages, panel actions and
-panel visibility. Where a rule from this skill is more specific for DSH browser
-UI, it wins; `coding-standards` remains the shared floor for language and
-project conventions. Project rules, compiler and linter configuration, and
-explicit user instructions win over both.
+controls, settings slots, locale dictionaries, sidebar pages, panel actions,
+panel visibility, and the Host half's narrow Cordis context and host-service
+typing. Where a rule from this skill is more specific for DSH browser UI or
+the Host boundary, it wins; `coding-standards` remains the shared floor for
+language and project conventions. Project rules, compiler and linter
+configuration, and explicit user instructions win over both.
+
+The Host half follows [references/host-services.md](references/host-services.md)
+for the minimal `PluginContext`, the typed `ctx.get` accessor, host service
+shapes, boundary casts, ambient declarations and test doubles, with
+`coding-standards` as the baseline for its TypeScript rules.
 
 Two DSH constraints need a decision when `coding-standards` applies:
 
@@ -50,10 +56,14 @@ say in the summary that the baseline skill was not installed.
   file this task reads or changes.
 - A plugin with a configuration page and two or more option categories uses
   tabs, one tab per category, built with the native `SegmentedTabs`.
-- Independent boolean switches form their own category. A settings page that
-  also has non-switch settings uses tabs, with all switches in one dedicated
-  tab, split into labeled subsections when they cover more than one behavior
-  area.
+- Independent boolean switches and master enables for the plugin or channel
+  form their own Options category. A settings page that also has non-switch
+  settings uses tabs, with those switches in one dedicated tab, split into
+  labeled subsections when they cover more than one behavior area.
+- A switch that enables or configures another field, modifies a neighboring
+  window or list, or triggers an action such as reset, pair or clear stays next
+  to the field or action it affects, outside the Options tab. Options-tab
+  fields carry a `section` declared in `SECTIONS`.
 - Every single-select field uses the local searchable select component. A
   native `<select>` is not allowed.
 - Every multi-select field uses the local searchable multi-select component,
@@ -96,8 +106,15 @@ say in the summary that the baseline skill was not installed.
   `applyClient` and `renderComponent`.
 - When a settings form exports `FIELDS`, every path is a volatile field of the
   Host `Config` schema, numeric bounds and `step` and boolean defaults match
-  the schema, and `scripts/check-form-schema.mjs` passes with `en`, `pt`,
-  `es` and `zh` dictionaries.
+  the schema, `hintKey` and `section` keys resolve, and
+  `scripts/check-form-schema.mjs` passes with `en`, `pt`, `es` and `zh`
+  dictionaries.
+- The Host half declares a minimal `PluginContext` for `apply(ctx, rawConfig)`,
+  reads optional services through one typed `ctx.get<T>(name)` accessor with a
+  nullish check and local structural interfaces, waits for late services with
+  `ctx.inject([...])`, uses `import type` for host types, never uses `any`,
+  and keeps `as unknown as` to documented single-site boundary adapters; see
+  [references/host-services.md](references/host-services.md).
 - Before closing plugin work, run `scripts/audit-plugin.mjs` over the plugin
   and fix the reported problems.
 
@@ -115,6 +132,7 @@ say in the summary that the baseline skill was not installed.
 | [references/form-schema.md](references/form-schema.md) | Checking that `FIELDS`, volatile fields, bounds, defaults and locale keys match the Host `Config` schema |
 | [references/plugin-audit.md](references/plugin-audit.md) | Running the one-pass compliance audit over a plugin and interpreting its rule results |
 | [references/build-and-ci.md](references/build-and-ci.md) | Building or porting a DSH plugin to TypeScript, writing or checking the `init-ts-plugin.mjs` scaffold, packaging `dist/`, or setting up its CI and lockfile |
+| [references/host-services.md](references/host-services.md) | Typing the Host half: minimal `PluginContext`, typed `ctx.get` accessors, host service shapes, boundary casts, ambient declarations and test doubles |
 | [references/live-reload.md](references/live-reload.md) | Upgrading an installed plugin in a running host, changing `main` or `exports`, or diagnosing a reload that left no mount record |
 
 ## Working with existing plugin code
@@ -200,9 +218,11 @@ candidates.
   remaining warnings such as an untracked `dist/` outside git.
 - Run the plugin's tests and any locale key parity test it has.
 - Confirm every new key exists in `en`, `pt`, `es`, and `zh`.
-- Confirm a settings page with categories has tabs, independent switches in
-  their dedicated tab, every select and multi-select has text search, every
-  boolean uses `Switch`, and every log viewer has vertical resize.
+- Confirm a settings page with categories has tabs, independent switches and
+  master enables in the Options tab under localized sections, action and
+  compound switches next to the fields they affect, every select and
+  multi-select has text search, every boolean uses `Switch`, and every log
+  viewer has vertical resize.
 - Confirm every panel refresh is icon-only with a localized tooltip and
   accessible name, and sits next to the settings gear when both exist.
 - Confirm every hideable panel uses the native eye icons and leaves a visible
@@ -214,6 +234,10 @@ candidates.
   confirm the new generation by its mount record or version output and follow
   the upgrade checklist in
   [references/live-reload.md](references/live-reload.md).
+- When the change touches the Host half, confirm the minimal context, the
+  single `ctx.get` accessor, the absence of `any`, justified boundary casts
+  and ambient declarations follow
+  [references/host-services.md](references/host-services.md).
 - When an active edit task reads existing code that breaks a rule in this skill
   or in `coding-standards`, confirm the violations were fixed or the user
   declined, and report both sets of fixes.

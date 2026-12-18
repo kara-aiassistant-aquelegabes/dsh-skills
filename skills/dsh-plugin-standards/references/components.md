@@ -14,6 +14,13 @@ React runtime and any native atoms as arguments, build components with
 `React.createElement`, and stay free of JSX so they can be copied into a
 bundled client source or adapted into a lazy-CJS factory.
 
+A component that renders a control uses the native atom: every button in these
+components is the `Button` atom, the multi-select search field is `Input`, and
+its options use `Checkbox`. An unmodified copy of any component asset passes
+the `audit-plugin` `client-controls` rule, which reports raw `select`,
+`button`, and `input` elements in client source. Do not replace an atom with a
+raw element in a bundled client.
+
 A plugin that ships a hand-written lazy-CJS client, loaded through
 `window.__ModuleLoader__.load` and with no bundler, adapts these factories
 inside the `factory(require)` function. Do not import the ES module assets
@@ -85,14 +92,35 @@ items. It is not the control for a boolean setting.
 Use `Input` for free text and for the search field inside the local
 multi-select panel.
 
+### Button
+
+Use `Button` for every button, including the searchable select trigger, the
+multi-select clear action, the log height actions, and icon-only actions. Its
+`variant` (`primary`, `ghost`, `outline`, or `toolbar`) maps to the
+`--dsw-alias-button-*` tokens, and native button attributes such as
+`aria-label`, `aria-haspopup`, `aria-expanded`, `title`, `disabled`, `onClick`,
+and `style` pass through. Do not render a raw `<button>`.
+
+```js
+const { Button } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+
+h(Button, {
+  variant: 'outline',
+  'aria-label': t('chooseModel'),
+  'aria-haspopup': 'menu',
+  'aria-expanded': open,
+  onClick: toggleMenu,
+}, triggerLabel)
+```
+
 ## Local component: searchable single select
 
 Source: `assets/searchable-select.js`.
 
 ```js
-const { Menu } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+const { Menu, Button } = require('@deepseek-ai/dsh-client-ui-primitives/client')
 const { createSearchableSelect } = require('./searchable-select.js')
-const SearchableSelect = createSearchableSelect({ React, Menu })
+const SearchableSelect = createSearchableSelect({ React, Menu, Button })
 ```
 
 Props:
@@ -110,18 +138,20 @@ Props:
 | `disabled` | boolean | Disables the trigger |
 | `portal` | boolean | Optional Menu portal, for surrounded by overflow clipping |
 
-It renders the field label, an anchored trigger, and a `Menu` with a search
-field. It filters by a diacritic-insensitive substring match and closes after
-a selection.
+It renders the field label, a native `Button` (`variant: 'outline'`) as the
+anchored trigger, and a `Menu` with a search field. The trigger forwards
+`aria-label`, `aria-haspopup="menu"`, `aria-expanded`, `disabled`, `onClick`,
+and its style to `Button`. It filters by a diacritic-insensitive substring
+match and closes after a selection.
 
 ## Local component: searchable multi-select
 
 Source: `assets/searchable-multi-select.js`.
 
 ```js
-const { Input, Checkbox } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+const { Input, Checkbox, Button } = require('@deepseek-ai/dsh-client-ui-primitives/client')
 const { createSearchableMultiSelect } = require('./searchable-multi-select.js')
-const SearchableMultiSelect = createSearchableMultiSelect({ React, Input, Checkbox })
+const SearchableMultiSelect = createSearchableMultiSelect({ React, Input, Checkbox, Button })
 ```
 
 Props:
@@ -138,18 +168,22 @@ Props:
 | `emptyMessage` | string | Localized message when the filter matches nothing |
 | `clearLabel` | string | Localized action that clears the selection |
 
-The panel stays open while options are toggled. Each option uses `Checkbox`,
-the input filters options by a diacritic-insensitive substring match, Escape
-and an outside click close the panel, and selected options remain marked in
-the list. The component also exports `filterOptions` for tests.
+The panel stays open while options are toggled. The trigger is a native
+`Button` (`variant: 'outline'`) and the clear action is a native `Button`
+(`variant: 'ghost'`); both forward their accessible attributes, `disabled`,
+`onClick`, and style. Each option uses `Checkbox`, the input filters options by
+a diacritic-insensitive substring match, Escape and an outside click close the
+panel, and selected options remain marked in the list. The component also
+exports `filterOptions` for tests.
 
 ## Local component: resizable log viewer
 
 Source: `assets/resizable-log.js`.
 
 ```js
+const { Button } = require('@deepseek-ai/dsh-client-ui-primitives/client')
 const { createResizableLog } = require('./resizable-log.js')
-const ResizableLog = createResizableLog({ React })
+const ResizableLog = createResizableLog({ React, Button })
 ```
 
 Props:
@@ -165,8 +199,10 @@ Props:
 | `maxHeight` | number | Maximum height in pixels, default 600 |
 
 It renders a read-only monospace text area with `resize: vertical`,
-`overflow: auto`, a visible resize handle, and buttons that change the height
-with the keyboard. It uses `--dsw-alias-*` tokens.
+`overflow: auto`, a visible resize handle, and two native `Button` actions
+(`variant: 'ghost'`) that change the height with the keyboard and keep their
+`aria-label`, `title`, `disabled`, `onClick`, and style. It uses
+`--dsw-alias-*` tokens.
 
 ## Local helper: settings shortcut
 

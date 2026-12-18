@@ -2,10 +2,14 @@
  * Resizable read-only log viewer for DSH plugins.
  *
  * The file is a plain ES module with no imports. Create the component with
- * the React runtime from the plugin:
+ * the React runtime and the native Button atom from the plugin:
  *
+ *   import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
  *   import { createResizableLog } from './resizable-log.js'
- *   const ResizableLog = createResizableLog({ React })
+ *   const ResizableLog = createResizableLog({ React, Button })
+ *
+ * The two height actions are native Buttons, so an unmodified copy renders
+ * no raw button element.
  *
  * Props:
  *   text, label, growLabel, shrinkLabel, initialHeight, minHeight, maxHeight
@@ -14,7 +18,7 @@
  * through the two keyboard-reachable buttons.
  */
 
-export function createResizableLog({ React }) {
+export function createResizableLog({ React, Button }) {
   const h = React.createElement;
 
   function ResizableLog({
@@ -40,9 +44,10 @@ export function createResizableLog({ React }) {
           'span',
           { style: actionsStyle },
           h(
-            'button',
+            Button,
             {
               type: 'button',
+              variant: 'ghost',
               'aria-label': shrinkLabel,
               title: shrinkLabel,
               disabled: height <= minHeight,
@@ -52,9 +57,10 @@ export function createResizableLog({ React }) {
             '−',
           ),
           h(
-            'button',
+            Button,
             {
               type: 'button',
+              variant: 'ghost',
               'aria-label': growLabel,
               title: growLabel,
               disabled: height >= maxHeight,
