@@ -1,20 +1,32 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseSource } from './agents-index/parse.mjs'
+import { loadTypeScript } from './agents-index/typescript.mjs'
 import {
   BEGIN_MARKER,
   renderIndex,
   readDescriptions,
   updateAgentsContent,
 } from './agents-index/markdown.mjs'
+import { analyzePythonFiles } from './python/analyze.mjs'
 
-const SCRIPT = fileURLToPath(import.meta.url)
-const HERE = path.dirname(SCRIPT)
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'])
-const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'vendor'])
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.py'])
+const IGNORED_DIRS = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'build',
+  'coverage',
+  'vendor',
+  '__pycache__',
+  '.venv',
+  'venv',
+  '.mypy_cache',
+  '.pytest_cache',
+  '.ruff_cache',
+  '.tox',
+])
 const USAGE = `Usage: node agents-index.mjs --write|--check [--recursive] [--typescript <path>] <folder>...
 
 Generate or check per-folder AGENTS.md function indexes.
@@ -35,7 +47,8 @@ Environment:
 
 Without an explicit path, typescript is resolved from the target folders, the
 current directory, this skill checkout, then sibling dsh-skills clones found
-under the target or current-directory ancestors.
+under the target or current-directory ancestors. Python files use PYTHON,
+python3 or python (3.10 or newer); Python-only folders do not need TypeScript.
 
 Exit codes: 0 success, 1 drift/parse/missing description, 2 usage or environment error.`
 
@@ -56,8 +69,7 @@ function main(argv) {
 
   try {
     const folders = collectFolders(options.paths, options.recursive)
-    const typescript = loadTypeScript(options.paths, options)
-    return run(folders, options, typescript)
+    return run(folders, options)
   } catch (error) {
     console.error(`agents-index: ${error.message}`)
     return error.exitCode ?? 2
@@ -119,150 +131,15 @@ function collectSubfolders(directory, folders) {
   }
 }
 
-function loadTypeScript(targetPaths, options) {
-  const explicit = []
-  if (options.typescript) explicit.push({ label: '--typescript', value: options.typescript })
-  if (process.env.AGENTS_INDEX_TYPESCRIPT) {
-    explicit.push({ label: 'AGENTS_INDEX_TYPESCRIPT', value: process.env.AGENTS_INDEX_TYPESCRIPT })
+function run(folders, options) {
+  let typescript = null
+  const getTypeScript = () => {
+    if (typescript === null) typescript = loadTypeScript(options.paths, options)
+    return typescript
   }
-  for (const source of explicit) {
-    const typescript = loadFromDirectory(source.value)
-    if (isCompilerApi(typescript)) return typescript
-    throw typeScriptError(
-      `cannot load a compatible typescript compiler API from ${source.label} ${source.value}; the path must be a project directory, a node_modules directory, or the typescript package directory`,
-      targetPaths,
-      options,
-    )
-  }
-
-  const bases = [...targetPaths, process.cwd(), HERE].map((directory) =>
-    path.join(path.resolve(directory), '__agents_index__.js'),
-  )
-  for (const base of bases) {
-    const typescript = tryRequireTypescript(base)
-    if (isCompilerApi(typescript)) return typescript
-  }
-
-  const clones = findSiblingClones(targetPaths)
-  for (const clone of clones) {
-    const typescript = tryRequireTypescript(path.join(clone, '__agents_index__.js'))
-    if (isCompilerApi(typescript)) return typescript
-  }
-
-  throw typeScriptError(
-    'cannot find a compatible typescript compiler API; pass --typescript <path> (project directory, node_modules directory, or typescript package directory) or set AGENTS_INDEX_TYPESCRIPT to that path; nothing was found in the target folders, the current directory, this skill checkout, or a sibling dsh-skills clone',
-    targetPaths,
-    options,
-    clones[0],
-  )
-}
-
-function loadFromDirectory(value) {
-  const directory = path.resolve(value)
-  for (const candidate of [directory, path.join(directory, 'typescript')]) {
-    if (!isTypescriptPackage(candidate)) continue
-    const typescript = requireTypescriptPackage(candidate)
-    if (isCompilerApi(typescript)) return typescript
-  }
-  return tryRequireTypescript(path.join(directory, '__agents_index__.js'))
-}
-
-function isTypescriptPackage(directory) {
-  const manifest = path.join(directory, 'package.json')
-  if (!existsSync(manifest)) return false
-  try {
-    return JSON.parse(readFileSync(manifest, 'utf8')).name === 'typescript'
-  } catch {
-    return false
-  }
-}
-
-function requireTypescriptPackage(directory) {
-  try {
-    return createRequire(import.meta.url)(directory)
-  } catch (error) {
-    if (error && error.code === 'MODULE_NOT_FOUND') return null
-    throw error
-  }
-}
-
-function tryRequireTypescript(base) {
-  try {
-    return createRequire(base)('typescript')
-  } catch (error) {
-    if (error && error.code === 'MODULE_NOT_FOUND') return null
-    throw error
-  }
-}
-
-function findSiblingClones(targetPaths) {
-  const clones = []
-  const seen = new Set()
-  for (const input of [...targetPaths, process.cwd()]) {
-    let directory = path.resolve(input)
-    while (true) {
-      for (const suffix of ['dsh-skills', path.join('projects', 'dsh-skills')]) {
-        const candidate = path.join(directory, suffix)
-        if (seen.has(candidate)) continue
-        seen.add(candidate)
-        if (isDirectory(candidate)) clones.push(candidate)
-      }
-      const parent = path.dirname(directory)
-      if (parent === directory) break
-      directory = parent
-    }
-  }
-  return clones
-}
-
-function isDirectory(directory) {
-  try {
-    return statSync(directory).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-function typeScriptError(reason, targetPaths, options, clone) {
-  const folders = targetPaths.map((input) => shellQuote(path.resolve(input))).join(' ')
-  const mode = options.check ? '--check' : '--write'
-  const lines = [`agents-index: ${reason}`]
-  if (!clone) {
-    lines.push(
-      'Clone dsh-skills, run npm install once in the clone, then run:',
-      `  cd dsh-skills && node skills/coding-standards/scripts/agents-index.mjs ${folders} ${mode}`,
-    )
-  } else {
-    const cloneScript = path.join(clone, 'skills/coding-standards/scripts/agents-index.mjs')
-    const script = existsSync(cloneScript) ? cloneScript : SCRIPT
-    lines.push(
-      `Detected a dsh-skills clone at ${clone}. Install its dependencies if needed, then run:`,
-      `  cd ${shellQuote(clone)} && node ${shellQuote(script)} ${folders} ${mode}`,
-    )
-  }
-  const error = new Error(lines.join('\n'))
-  error.exitCode = 2
-  return error
-}
-
-function shellQuote(value) {
-  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`
-}
-
-function isCompilerApi(typescript) {
-  return (
-    Boolean(typescript) &&
-    typeof typescript.createSourceFile === 'function' &&
-    Boolean(typescript.ScriptTarget) &&
-    typescript.ScriptTarget.Latest !== undefined &&
-    Boolean(typescript.ScriptKind)
-  )
-}
-
-function run(folders, options, typescript) {
   let failed = false
   for (const folder of folders) {
-    const result = processFolder(folder.path, folder.explicit, options, typescript)
+    const result = processFolder(folder.path, folder.explicit, options, getTypeScript)
     if (result.skipped) continue
     if (result.error) {
       console.error(`agents-index: ${result.error}`)
@@ -288,7 +165,7 @@ function run(folders, options, typescript) {
   return failed ? 1 : 0
 }
 
-function processFolder(folder, explicit, options, typescript) {
+function processFolder(folder, explicit, options, getTypeScript) {
   const sourceFiles = readSourceFiles(folder)
   const agentsPath = path.join(folder, 'AGENTS.md')
   const existing = existsSync(agentsPath) ? readFileSync(agentsPath, 'utf8') : null
@@ -302,15 +179,31 @@ function processFolder(folder, explicit, options, typescript) {
   }
 
   const parsedFiles = []
-  for (const file of sourceFiles) {
-    let functions
-    try {
-      functions = parseSource(file.fullPath, file.text, typescript)
-    } catch (error) {
-      return { error: `${display(file.fullPath)}: ${error.message}` }
+  const scriptFiles = sourceFiles.filter((file) => path.extname(file.name).toLowerCase() !== '.py')
+  const pythonFiles = sourceFiles.filter((file) => path.extname(file.name).toLowerCase() === '.py')
+  if (scriptFiles.length > 0) {
+    const typescript = getTypeScript()
+    for (const file of scriptFiles) {
+      let functions
+      try {
+        functions = parseSource(file.fullPath, file.text, typescript)
+      } catch (error) {
+        return { error: `${display(file.fullPath)}: ${error.message}` }
+      }
+      if (functions.length > 0) parsedFiles.push({ name: file.name, functions })
     }
-    if (functions.length > 0) parsedFiles.push({ name: file.name, functions })
   }
+  if (pythonFiles.length > 0) {
+    const results = analyzePythonFiles(pythonFiles.map((file) => ({ relative: file.name, text: file.text })))
+    for (const result of results) {
+      const syntax = result.findings.find((finding) => finding.rule === 'python-syntax')
+      if (syntax) {
+        return { error: `${display(path.join(folder, result.relative))}: ${syntax.message}` }
+      }
+      if (result.functions.length > 0) parsedFiles.push({ name: result.relative, functions: result.functions })
+    }
+  }
+  parsedFiles.sort((left, right) => left.name.localeCompare(right.name))
 
   const previous = readDescriptions(existing)
   const { block, missing } = renderIndex(parsedFiles, previous)
@@ -332,7 +225,8 @@ function readSourceFiles(folder) {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     if (!entry.isFile() || !isSourceFile(entry.name)) continue
     const fullPath = path.join(folder, entry.name)
-    const text = readFileSync(fullPath, 'utf8')
+    const raw = readFileSync(fullPath, 'utf8')
+    const text = path.extname(entry.name).toLowerCase() === '.py' ? normalizePythonText(raw) : raw
     files.push({ name: entry.name, fullPath, text, lines: countPhysicalLines(text) })
   }
   files.sort((left, right) => left.name.localeCompare(right.name))
@@ -351,6 +245,10 @@ function countPhysicalLines(text) {
   const lines = text.split('\n')
   if (text.endsWith('\n')) lines.pop()
   return lines.length
+}
+
+function normalizePythonText(text) {
+  return text.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n')
 }
 
 function display(filePath) {

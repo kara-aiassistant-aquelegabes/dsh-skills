@@ -1,6 +1,6 @@
 ---
 name: coding-standards
-description: Use when starting a new project or module, writing, reviewing, or refactoring code, or enforcing naming, readability, immutability, error handling, file size, TypeScript, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions.
+description: Use when starting a new project or module, writing, reviewing, or refactoring code, or enforcing naming, readability, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions.
 ---
 
 # Coding standards
@@ -23,6 +23,7 @@ Paths below are relative to this skill's directory.
 - Handle errors where they happen and preserve the cause. Do not swallow
   them.
 - Prefer TypeScript. Never use `any`.
+- In Python, follow PEP 8 defaults, annotate public APIs, never use `Any`, and document public modules, classes and functions with docstrings.
 - Keep hand-written source and test files at or below 400 lines, with 200 to
   350 as the target.
 - Keep immutable, non-user-managed configuration in `config.json`; declare
@@ -73,6 +74,27 @@ In a JavaScript-only project:
 
 For a DSH plugin, `dsh-plugin-standards` covers the TypeScript build path,
 committed `dist/`, lockfile hygiene and CI in its build and CI reference.
+
+### Python
+
+Write new Python in `.py` modules named in `snake_case` and follow the PEP 8
+baseline in [references/python.md](references/python.md). Use PEP 484 type
+annotations on public functions, methods and module constants, and never use
+`typing.Any`: use `object` and narrow it with `isinstance`, a protocol or a
+schema. Keep a type checker in CI for new code.
+
+PEP 8 defaults apply: 79 characters for code and 72 for comments and
+docstrings, four spaces per indent level, no tabs, imports at the top grouped
+as standard library, third-party and local, and `snake_case` functions with
+`CapWords` classes. A project formatter or linter configuration wins over the
+default line length; pass the project's limit to the audit with
+`--line-length`.
+
+Public modules, classes, functions and methods carry PEP 257 docstrings.
+Private methods get a short comment when their intent is not obvious. Follow
+the immutability, error-handling, configuration and test rules from this
+skill; [references/python.md](references/python.md) gives the Python
+equivalents of each.
 
 ### config.json
 
@@ -141,10 +163,11 @@ node <skill-directory>/scripts/agents-index.mjs <folder> --write
 node <skill-directory>/scripts/agents-index.mjs <folder> --check
 ```
 
-The script scans JavaScript and TypeScript files, preserves manual notes, and
-keeps descriptions already in the table. When it reports a missing
-description, add a leading summary comment or edit the description in
-`AGENTS.md` and run it again. Format, flags and limitations:
+The script scans JavaScript, TypeScript and Python files, preserves manual
+notes, and keeps descriptions already in the table. A Python description
+comes from the function docstring, then a leading `#` comment. When it reports
+a missing description, add a leading summary comment or edit the description
+in `AGENTS.md` and run it again. Format, flags and limitations:
 [references/agents-index.md](references/agents-index.md).
 
 ## Working with non-compliant code
@@ -194,6 +217,8 @@ touches.
 | Reference | Load when |
 | --- | --- |
 | [references/typescript-javascript.md](references/typescript-javascript.md) | Naming, immutability, error handling, async code, type safety, comments and JSDoc |
+| [references/python.md](references/python.md) | Python layout, imports, naming, docstrings, type annotations, pytest and PEP 8 conventions |
+| [references/python-audit.md](references/python-audit.md) | Running the Python audit and interpreting its rule results |
 | [references/react.md](references/react.md) | React components, hooks, state, conditional rendering, memoization and lazy loading |
 | [references/api-design.md](references/api-design.md) | REST routes, response shape, input validation and database queries |
 | [references/file-and-config.md](references/file-and-config.md) | Splitting oversized files, `config.json`, `config.ts`/`config.js`, typed loaders, project layout and file names |
@@ -204,6 +229,10 @@ touches.
 For a DSH plugin, `dsh-plugin-standards` ships its
 `scripts/audit-plugin.mjs`, which runs the mechanically checkable rules from
 both skills in one pass and names the source skill of each finding.
+
+For a Python project, use `scripts/audit-python.mjs`. It runs the 400-line
+ceiling, `no-any`, folder index and PEP 8 mechanical checks without executing
+the project.
 
 ## When this skill fails
 

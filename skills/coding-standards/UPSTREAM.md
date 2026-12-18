@@ -34,3 +34,7 @@ for this repository:
   schemas and the Host settings service.
 - A bundled `agents-index.mjs` script generates and checks the per-folder
   `AGENTS.md` function index from TypeScript and JavaScript source files.
+- Python support was added from PEP 8 and PEP 257: a `references/python.md`
+  baseline with house rules, a `scripts/audit-python.mjs` static audit with a
+  shared Python standard-library analyzer, and Python source support in
+  `agents-index.mjs` for `.py` files, docstrings and leading comments.

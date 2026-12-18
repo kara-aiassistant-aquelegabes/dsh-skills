@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import {
-  copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -41,11 +41,8 @@ function write(root, relative, content) {
 
 function copySkill(root, prefix = 'installed') {
   const scripts = path.join(root, prefix, 'scripts')
-  mkdirSync(path.join(scripts, 'agents-index'), { recursive: true })
-  copyFileSync(path.join(SKILL_SCRIPTS, 'agents-index.mjs'), path.join(scripts, 'agents-index.mjs'))
-  for (const name of ['parse.mjs', 'markdown.mjs']) {
-    copyFileSync(path.join(SKILL_SCRIPTS, 'agents-index', name), path.join(scripts, 'agents-index', name))
-  }
+  mkdirSync(path.dirname(scripts), { recursive: true })
+  cpSync(SKILL_SCRIPTS, scripts, { recursive: true })
   return path.join(scripts, 'agents-index.mjs')
 }
 
@@ -173,4 +170,15 @@ test('requires a path after --typescript', () => {
   const { script, cwd } = project()
   assert.equal(run(script, cwd, ['--check', 'src', '--typescript']).status, 2)
   assert.equal(run(script, cwd, ['--check', 'src', '--typescript', '--recursive']).status, 2)
+})
+
+test('indexes a Python-only project from an installed skill copy without TypeScript', () => {
+  const root = fixture({
+    'project/src/a.py': '"""A."""\n\ndef a():\n    """Returns a."""\n    return 1\n',
+  })
+  const script = copySkill(root)
+  const result = run(script, path.join(root, 'project'), ['--write', 'src'], environment())
+  assert.equal(result.status, 0, result.stderr)
+  const index = readFileSync(path.join(root, 'project/src/AGENTS.md'), 'utf8')
+  assert.match(index, /\| `a` \| 3-5 \| none \| Returns a\. \|/u)
 })

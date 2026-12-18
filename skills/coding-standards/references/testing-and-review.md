@@ -37,6 +37,12 @@ Test behavior through the public interface. A test that reaches into
 private state locks down the implementation and breaks on a harmless
 refactor.
 
+Python tests use pytest. Name files `test_*.py`, keep the same arrange,
+act, assert structure, use `pytest.raises` with the specific exception, and
+share fixtures through `conftest.py`. Python test modules, fixtures modules
+and harnesses follow the same 400-line ceiling and folder index rules as the
+source; see [python.md](python.md).
+
 ## Test suite layout
 
 Hand-written test code counts toward the 400-line ceiling and the test folder
@@ -153,6 +159,9 @@ Check the code you are reviewing against these items:
   narrowed.
 - No hand-written source or test file is above 400 lines, including harnesses,
   helpers and scenario modules; a file near the ceiling already needs a split.
+- Python files follow PEP 8, public APIs carry type annotations without
+  `typing.Any`, public modules, classes and functions have docstrings, and
+  pytest tests name the behavior and condition.
 - No file has five or more tunable constants, an environment-dependent
   value, or a duplicated setting that should be in `config.json`.
 - A folder with two or more source files or a file above 200 lines, including
