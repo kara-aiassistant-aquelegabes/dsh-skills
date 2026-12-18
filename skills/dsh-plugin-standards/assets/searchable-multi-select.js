@@ -2,11 +2,16 @@
  * Searchable multi-select field for DSH plugins.
  *
  * The file is a plain ES module with no imports. Create the component with
- * the React runtime and the native Input and Checkbox atoms from the plugin:
+ * the React runtime and the native Input, Checkbox and Button atoms from the
+ * plugin:
  *
- *   import { Input, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
+ *   import { Input, Checkbox, Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
  *   import { createSearchableMultiSelect } from './searchable-multi-select.js'
- *   const SearchableMultiSelect = createSearchableMultiSelect({ React, Input, Checkbox })
+ *   const SearchableMultiSelect = createSearchableMultiSelect({ React, Input, Checkbox, Button })
+ *
+ * The trigger is a native Button with the outline variant and the clear
+ * action is a native Button with the ghost variant, so an unmodified copy
+ * renders no raw button element.
  *
  * Props:
  *   label, values, options, onChange, summary, placeholder, searchLabel,
@@ -28,7 +33,7 @@ function normalize(value) {
     .toLocaleLowerCase();
 }
 
-export function createSearchableMultiSelect({ React, Input, Checkbox }) {
+export function createSearchableMultiSelect({ React, Input, Checkbox, Button }) {
   const h = React.createElement;
 
   function SearchableMultiSelect({
@@ -83,9 +88,10 @@ export function createSearchableMultiSelect({ React, Input, Checkbox }) {
     }
 
     const trigger = h(
-      'button',
+      Button,
       {
         type: 'button',
+        variant: 'outline',
         'aria-label': label,
         'aria-haspopup': 'true',
         'aria-expanded': open,
@@ -129,9 +135,10 @@ export function createSearchableMultiSelect({ React, Input, Checkbox }) {
             'div',
             { style: footerStyle },
             h(
-              'button',
+              Button,
               {
                 type: 'button',
+                variant: 'ghost',
                 disabled: values.length === 0,
                 onClick: () => onChange([]),
                 style: clearStyle,
