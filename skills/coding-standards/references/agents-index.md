@@ -7,14 +7,19 @@ needs to navigate that folder without reading every file.
 
 Create the index when the folder contains two or more source files or any
 source file above 200 lines. Create it earlier when finding a function
-would otherwise mean reading a whole file.
+would otherwise mean reading a whole file. The threshold lives once in
+`scripts/agents-index/threshold.mjs` and is shared by `agents-index.mjs`, the
+Python audit and the plugin audit.
 
 Source files include TypeScript, JavaScript and Python. Test modules count as
 source files: a test folder with two or more source files or a file above 200
 lines gets its own `AGENTS.md` index. Fixture data such as JSON and JSONL
-files is not a source file. Skip folders that hold only data, configuration, or generated
-output. The generator follows this threshold in recursive mode; a folder
-passed explicitly is always processed.
+files is not a source file, and folders that hold only those files are
+skipped. A folder of source files that meets the threshold but has no named
+functions still gets an index: its managed block lists the data-only source
+files instead of tables. The generator follows this threshold in recursive
+mode; a folder passed explicitly is always processed, and a single small
+data-only folder passed explicitly gets no block.
 
 Large test suites follow the split pattern in
 [testing-and-review.md](testing-and-review.md).
@@ -29,9 +34,10 @@ node <skill-dir>/scripts/agents-index.mjs <folder> --write
 node <skill-dir>/scripts/agents-index.mjs <folder> --check
 ```
 
-- `--write` creates or updates the `AGENTS.md` of each folder.
-- `--check` compares without writing and fails when the file is stale or a
-  description is missing.
+- `--write` creates or updates the `AGENTS.md` of each folder, including a
+  qualifying data-only folder.
+- `--check` compares without writing and fails when the file is stale or
+  missing, or a description is missing.
 - `--recursive` walks subfolders and processes those with two or more direct
   source files, a file above 200 lines, or an existing managed block.
 - `--typescript <path>` loads the compiler from that directory. The path may
@@ -43,13 +49,13 @@ node <skill-dir>/scripts/agents-index.mjs <folder> --check
 The `AGENTS_INDEX_TYPESCRIPT` environment variable takes the same path when
 `--typescript` is absent.
 
-Exit codes: `0` success, `1` drift, parse error or missing description, `2`
-invalid usage or missing TypeScript or Python. The script needs Node 20 or newer and the
-classic `typescript` compiler API (the 5.9.x line pinned by this repository;
-TypeScript 7's different API is rejected). The package is resolved from
-`--typescript`, then `AGENTS_INDEX_TYPESCRIPT`, then the target project, the
-current directory and this skill checkout. Before failing, it checks sibling
-`dsh-skills` clones at `<ancestor>/dsh-skills` and
+Exit codes: `0` success, `1` drift, missing index, parse error or missing
+description, `2` invalid usage or missing TypeScript or Python. The script
+needs Node 20 or newer and the classic `typescript` compiler API (the 5.9.x
+line pinned by this repository; TypeScript 7's different API is rejected). The
+package is resolved from `--typescript`, then `AGENTS_INDEX_TYPESCRIPT`, then
+the target project, the current directory and this skill checkout. Before
+failing, it checks sibling `dsh-skills` clones at `<ancestor>/dsh-skills` and
 `<ancestor>/projects/dsh-skills` for each ancestor of the target folders and
 the current directory. Running `npm install` in the `dsh-skills` clone installs
 the pinned version.
@@ -98,8 +104,10 @@ flag. When resolution fails, the error exits `2`, names `--typescript` and
 The tool is split into `scripts/agents-index.mjs` for the CLI and file writes,
 `scripts/agents-index/parse.mjs` for TypeScript and JavaScript AST
 extraction, `scripts/agents-index/typescript.mjs` for compiler resolution,
-`scripts/agents-index/markdown.mjs` for tables, escaping and managed blocks,
-and the shared `scripts/python/` analyzer for Python extraction.
+`scripts/agents-index/markdown.mjs` for tables, escaping, data-folder notes
+and managed blocks, `scripts/agents-index/threshold.mjs` for the shared source
+extensions, ignored directories, line counting and folder threshold, and the
+shared `scripts/python/` analyzer for Python extraction.
 
 The script indexes `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
 `.cjs` and `.py` files. It skips `.d.*` and minified JavaScript files,
@@ -120,9 +128,18 @@ The script writes a managed block:
 Everything outside the markers, including manual notes and the file heading,
 is preserved. An existing `## Index` section without markers is replaced by
 the managed block and its descriptions are reused. A new file gets the folder
-name as its heading. If a folder has no indexable functions, the managed block
-is removed and the rest of the file survives; the script never deletes
-`AGENTS.md`.
+name as its heading. If a folder has no indexable functions and does not meet
+the threshold, the managed block is removed and the rest of the file survives;
+the script never deletes `AGENTS.md`. A folder that meets the threshold with
+no named functions gets a data-folder note that lists its sorted source files:
+
+```markdown
+<!-- agents-index:begin -->
+## Index
+
+No named functions; data-only source files: `en.ts`, `pt.ts`.
+<!-- agents-index:end -->
+```
 
 ### Descriptions
 
@@ -208,6 +225,8 @@ Rules for the table:
 - `Description` is one sentence about what the function does.
 - A file with no functions is left out; types-only or constants-only files
   can be mentioned in one line above the tables if that helps navigation.
+  When no file in the folder has functions and the folder meets the threshold,
+  the data-folder note replaces the tables.
 
 ## Maintenance
 

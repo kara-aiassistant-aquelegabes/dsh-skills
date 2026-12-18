@@ -25,7 +25,7 @@ repository root.
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
 | `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 11 references, 4 assets, 11 scripts |
-| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 12 scripts |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 13 scripts |
 
 ### dsh-plugin-standards tools
 
@@ -123,6 +123,9 @@ repository root.
   functions, line ranges, parameters and comment descriptions.
 - `skills/coding-standards/scripts/agents-index/markdown.mjs`: table
   rendering, escaping, description reuse and managed-block updates.
+- `skills/coding-standards/scripts/agents-index/threshold.mjs`: shared source
+  extensions, ignored directories, line counting and folder threshold
+  predicate for `agents-index` and the Python audit.
 - `skills/coding-standards/scripts/agents-index/typescript.mjs`: TypeScript
   compiler resolution for `--typescript`, environment and sibling clones.
 - `skills/coding-standards/scripts/audit-python.mjs`: CLI for the static

@@ -10,6 +10,24 @@ import { fileURLToPath } from 'node:url'
 
 const ANALYZER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'analyze.py')
 
+/**
+ * Probe an interpreter that exited before reading stdin.
+ *
+ * @param {string} candidate - interpreter command.
+ * @returns {string|undefined} stderr when the probe reports an old Python.
+ */
+function oldPythonMessage(candidate) {
+  const probe = spawnSync(candidate, ['-B', ANALYZER], {
+    input: '',
+    encoding: 'utf8',
+    env: process.env,
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  if (probe.error) return undefined
+  const stderr = (probe.stderr ?? '').trim()
+  return stderr.includes('requires Python 3.10') ? stderr : undefined
+}
+
 /** Error raised when no usable Python 3.10+ interpreter is available. */
 export class PythonUnavailableError extends Error {
   /** Creates the error with an actionable message. */
@@ -46,14 +64,23 @@ export function analyzePythonFiles(files, options = {}) {
       env: process.env,
       maxBuffer: 64 * 1024 * 1024,
     })
+    const stderr = (result.stderr ?? '').trim()
     if (result.error) {
       if (result.error.code === 'ENOENT') {
         failures.push(`${candidate} was not found`)
         continue
       }
+      if (result.error.code === 'EPIPE') {
+        const oldMessage = stderr.includes('requires Python 3.10')
+          ? stderr
+          : oldPythonMessage(candidate)
+        if (oldMessage !== undefined) {
+          failures.push(`${candidate}: ${oldMessage}`)
+          continue
+        }
+      }
       throw new Error(`cannot run Python helper with ${candidate}: ${result.error.message}`)
     }
-    const stderr = (result.stderr ?? '').trim()
     if (result.status !== 0) {
       if (stderr.includes('requires Python 3.10')) {
         failures.push(`${candidate}: ${stderr}`)
