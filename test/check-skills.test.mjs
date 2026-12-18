@@ -100,3 +100,29 @@ test('rejects a frontmatter name that differs from the directory', () => {
   writeFileSync(file, readFileSync(file, 'utf8').replace('name: demo', 'name: other'));
   assert.match(checkRepository(root).join('\n'), /does not match directory/);
 });
+
+test('rejects an unquoted colon-space in a frontmatter value', () => {
+  const root = fixture();
+  const file = path.join(root, 'skills/demo/SKILL.md');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(
+      'description: Use when testing the validator.',
+      'description: Use when testing the validator: it rejects bad YAML.',
+    ),
+  );
+  assert.match(checkRepository(root).join('\n'), /unquoted ": "/);
+});
+
+test('accepts a quoted colon-space in a frontmatter value', () => {
+  const root = fixture();
+  const file = path.join(root, 'skills/demo/SKILL.md');
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(
+      'description: Use when testing the validator.',
+      'description: "Use when testing: the validator."',
+    ),
+  );
+  assert.deepEqual(checkRepository(root), []);
+});

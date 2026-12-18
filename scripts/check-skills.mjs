@@ -46,11 +46,15 @@ function readFrontmatter(file) {
     if (line.trim() === '' || line.trim().startsWith('#')) continue;
     const match = line.match(/^([A-Za-z0-9_.-]+):\s*(.*)$/);
     if (!match) continue;
-    let value = match[2].trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
+    const raw = match[2].trim();
+    const quoted = (raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"));
+    if (!quoted && /:(\s|$)/.test(raw)) {
+      return {
+        ok: false,
+        reason: `frontmatter value for "${match[1]}" contains an unquoted ": "; quote the value or remove the colon`,
+      };
     }
-    fields.set(match[1], value);
+    fields.set(match[1], quoted ? raw.slice(1, -1) : raw);
   }
   return { ok: true, fields, body: text.slice(end + 4) };
 }
