@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-standards
-description: Use when creating or changing a DeepSeek Harness plugin's browser UI, including plugin settings pages, category tabs, single or multi-select fields, boolean switches, grouped toggle tabs, log viewers, sidebar panels, panel header actions, hide and show controls, and localized copy. Also use when reading, reviewing, or auditing existing plugin code against the Kara UI standards and when deciding whether other panels need visibility controls. Also use when typing a DSH plugin's Host half: the narrow Cordis context for apply(ctx, rawConfig), typed ctx.get accessors, host service shapes, boundary casts, or ambient declarations for untyped dependencies.
+description: Use when creating or changing a DeepSeek Harness plugin's browser UI (settings pages, tabs, selects, switches, logs, sidebar panels, panel header actions, visibility controls, localized copy) or its Host half (narrow Cordis context, typed ctx.get accessors, host service shapes, boundary casts, ambient declarations). Also use when reviewing or auditing plugin code against the Kara standards and deciding whether other panels need visibility controls.
 ---
 
 # DSH plugin standards
