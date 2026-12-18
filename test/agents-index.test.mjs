@@ -239,6 +239,93 @@ test('removes a managed block when the folder has no functions', () => {
   assert.match(content, /^# gone\n/u)
 })
 
+test('creates and checks an index for a qualifying data-only folder', () => {
+  const root = fixture({
+    'data/en.ts': 'export const en = { title: "Hello" }\n',
+    'data/pt.ts': 'export const pt = { title: "Olá" }\n',
+  })
+
+  const before = run(root, ['--check', '--recursive', '.'])
+  assert.equal(before.status, 1, before.stderr)
+  assert.match(before.stdout, /out of date: data\/AGENTS\.md/u)
+  assert.equal(existsSync(path.join(root, 'data/AGENTS.md')), false)
+
+  const written = run(root, ['--write', '--recursive', '.'])
+  assert.equal(written.status, 0, written.stderr)
+  assert.equal(
+    read(root, 'data/AGENTS.md'),
+    [
+      '# data',
+      '',
+      '<!-- agents-index:begin -->',
+      '## Index',
+      '',
+      'No named functions; data-only source files: `en.ts`, `pt.ts`.',
+      '<!-- agents-index:end -->',
+      '',
+    ].join('\n'),
+  )
+
+  const after = run(root, ['--check', '--recursive', '.'])
+  assert.equal(after.status, 0, after.stderr)
+})
+
+test('indexes a data-only source file above 200 lines', () => {
+  const lines = ['export const rows = [']
+  while (lines.length < 205) lines.push("  { id: 'x' },")
+  lines.push(']', '')
+  const root = fixture({ 'table/rows.ts': lines.join('\n') })
+
+  const before = run(root, ['--check', '--recursive', '.'])
+  assert.equal(before.status, 1, before.stderr)
+  assert.match(before.stdout, /out of date: table\/AGENTS\.md/u)
+
+  const written = run(root, ['--write', '--recursive', '.'])
+  assert.equal(written.status, 0, written.stderr)
+  assert.match(read(root, 'table/AGENTS.md'), /No named functions; data-only source files: `rows\.ts`\./u)
+  assert.equal(run(root, ['--check', '--recursive', '.']).status, 0)
+})
+
+test('preserves manual notes around a data-folder block', () => {
+  const root = fixture({
+    'data/en.ts': 'export const en = {}\n',
+    'data/pt.ts': 'export const pt = {}\n',
+    'data/AGENTS.md': [
+      '# data',
+      '',
+      'Manual note before.',
+      '',
+      '<!-- agents-index:begin -->',
+      '## Index',
+      '',
+      'No named functions; data-only source files: `old.ts`.',
+      '<!-- agents-index:end -->',
+      '',
+      'Manual note after.',
+      '',
+    ].join('\n'),
+  })
+
+  const drift = run(root, ['--check', 'data'])
+  assert.equal(drift.status, 1)
+  assert.match(drift.stdout, /out of date: data\/AGENTS\.md/u)
+
+  const written = run(root, ['--write', 'data'])
+  assert.equal(written.status, 0, written.stderr)
+  const content = read(root, 'data/AGENTS.md')
+  assert.match(content, /Manual note before\./u)
+  assert.match(content, /Manual note after\./u)
+  assert.match(content, /No named functions; data-only source files: `en\.ts`, `pt\.ts`\./u)
+  assert.equal(run(root, ['--check', 'data']).status, 0)
+})
+
+test('an explicit single small data-only folder creates no index', () => {
+  const root = fixture({ 'one/only.ts': 'export const only = 1\n' })
+  const result = run(root, ['--write', 'one'])
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(existsSync(path.join(root, 'one/AGENTS.md')), false)
+})
+
 test('recursive mode applies the threshold and skips ignored folders', () => {
   const longLines = ['/** Big. */', 'export function big() {', '  return 1', '}', ...Array(197).fill('// filler'), '']
   const root = fixture({

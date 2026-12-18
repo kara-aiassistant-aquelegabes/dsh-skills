@@ -5,28 +5,14 @@ import { parseSource } from './agents-index/parse.mjs'
 import { loadTypeScript } from './agents-index/typescript.mjs'
 import {
   BEGIN_MARKER,
+  renderDataFolder,
   renderIndex,
   readDescriptions,
   updateAgentsContent,
 } from './agents-index/markdown.mjs'
+import { IGNORED_DIRS, countPhysicalLines, isSourceFile, meetsIndexThreshold } from './agents-index/threshold.mjs'
 import { analyzePythonFiles } from './python/analyze.mjs'
 
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.py'])
-const IGNORED_DIRS = new Set([
-  '.git',
-  'node_modules',
-  'dist',
-  'build',
-  'coverage',
-  'vendor',
-  '__pycache__',
-  '.venv',
-  'venv',
-  '.mypy_cache',
-  '.pytest_cache',
-  '.ruff_cache',
-  '.tox',
-])
 const USAGE = `Usage: node agents-index.mjs --write|--check [--recursive] [--typescript <path>] <folder>...
 
 Generate or check per-folder AGENTS.md function indexes.
@@ -170,12 +156,9 @@ function processFolder(folder, explicit, options, getTypeScript) {
   const agentsPath = path.join(folder, 'AGENTS.md')
   const existing = existsSync(agentsPath) ? readFileSync(agentsPath, 'utf8') : null
 
-  if (!explicit) {
-    const qualifies =
-      sourceFiles.length >= 2 ||
-      sourceFiles.some((file) => file.lines > 200) ||
-      (existing !== null && existing.includes(BEGIN_MARKER))
-    if (!qualifies) return { skipped: true }
+  const hasManagedBlock = existing !== null && existing.includes(BEGIN_MARKER)
+  if (!explicit && !meetsIndexThreshold(sourceFiles, { hasManagedBlock })) {
+    return { skipped: true }
   }
 
   const parsedFiles = []
@@ -206,7 +189,16 @@ function processFolder(folder, explicit, options, getTypeScript) {
   parsedFiles.sort((left, right) => left.name.localeCompare(right.name))
 
   const previous = readDescriptions(existing)
-  const { block, missing } = renderIndex(parsedFiles, previous)
+  let block
+  let missing
+  if (parsedFiles.length === 0 && meetsIndexThreshold(sourceFiles)) {
+    block = renderDataFolder(sourceFiles.map((file) => file.name))
+    missing = []
+  } else {
+    const rendered = renderIndex(parsedFiles, previous)
+    block = rendered.block
+    missing = rendered.missing
+  }
   let next
   try {
     next = updateAgentsContent(existing, block, path.basename(path.resolve(folder)))
@@ -231,20 +223,6 @@ function readSourceFiles(folder) {
   }
   files.sort((left, right) => left.name.localeCompare(right.name))
   return files
-}
-
-function isSourceFile(name) {
-  const lower = name.toLowerCase()
-  if (/\.d\.(?:[cm]?ts)$/.test(lower)) return false
-  if (/\.min\.(?:js|mjs|cjs)$/.test(lower)) return false
-  return SOURCE_EXTENSIONS.has(path.extname(lower))
-}
-
-function countPhysicalLines(text) {
-  if (text.length === 0) return 0
-  const lines = text.split('\n')
-  if (text.endsWith('\n')) lines.pop()
-  return lines.length
 }
 
 function normalizePythonText(text) {

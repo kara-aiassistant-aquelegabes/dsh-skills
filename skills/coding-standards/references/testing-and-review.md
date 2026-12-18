@@ -71,6 +71,10 @@ test/
   client.test.ts         # Thin entry that registers the scenarios
 ```
 
+For a DSH plugin browser client, `dsh-plugin-standards` ships
+`assets/client-test-harness.ts` as a starting point; copy it into the plugin's
+`test/` folder and apply the same split once it approaches the ceiling.
+
 Every named helper in the harness, a scenario module or a returned factory
 function needs a leading summary comment, because the folder `AGENTS.md` index
 records a description for each row. A test folder with two or more source

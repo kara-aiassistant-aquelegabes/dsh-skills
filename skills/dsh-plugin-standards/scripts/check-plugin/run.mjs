@@ -248,12 +248,7 @@ function runClientBundleCheck(root, options, pkg, scripts) {
   throw new EnvironmentError(`client-bundle could not run: ${detail}`);
 }
 
-/**
- * Scaffold check: required for TypeScript plugins once the helper exists.
- *
- * While init-ts-plugin.mjs is absent from the checkout the check becomes an
- * optional skip so a partial toolset still runs the rest of the suite.
- */
+/** Scaffold check: required for TypeScript plugins with a bundled client. */
 function runScaffoldCheck(root, pkg, scripts) {
   const entryExists = existsSync(path.join(root, 'src/client/entry.ts'));
   const typescriptWithClient = hasTsconfig(root) || (entryExists && packageDeclaresClient(pkg));
@@ -261,11 +256,18 @@ function runScaffoldCheck(root, pkg, scripts) {
     return skipped('scaffold', false, 'no tsconfig*.json and no TypeScript client entry');
   }
   if (!existsSync(scripts.initTsPlugin)) {
-    return skipped(
-      'scaffold',
-      false,
-      `scaffold helper not found at ${scripts.initTsPlugin}; scaffold check is optional until init-ts-plugin.mjs is installed`,
-    );
+    return {
+      name: 'scaffold',
+      required: true,
+      status: 'failed',
+      problems: [
+        requiredSkipped(
+          'scaffold',
+          `scaffold helper not found at ${scripts.initTsPlugin}; install the full dsh-plugin-standards skill`,
+        ),
+      ],
+      warnings: [],
+    };
   }
   const result = execute(scripts.initTsPlugin, [root, '--check', '--json'], root);
   const payload = parseJsonObject(result.stdout);

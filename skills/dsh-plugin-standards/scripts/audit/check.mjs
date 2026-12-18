@@ -48,38 +48,12 @@ function readPackageJson(root) {
 }
 
 /**
- * Check the 400-line ceiling and AGENTS.md presence, then run agents-index.
+ * Run agents-index in recursive check mode and map its findings to problems.
  *
  * @param {object} context
  * @returns {void}
  */
-function checkAgentsIndex({ root, sourceFiles, agentsIndexOption, addProblem }) {
-  const groups = new Map();
-  for (const file of sourceFiles) {
-    const folder = path.posix.dirname(file.relative);
-    if (!groups.has(folder)) groups.set(folder, []);
-    groups.get(folder).push(file);
-  }
-  const missingAgents = new Set();
-  for (const [folder, group] of [...groups.entries()].sort(([left], [right]) => left.localeCompare(right))) {
-    const longest = group.reduce((best, file) => (best === undefined || file.lines > best.lines ? file : best), undefined);
-    if (group.length < 2 && !(longest !== undefined && longest.lines > 200)) continue;
-    const agentsRelative = folder === '.' ? 'AGENTS.md' : `${folder}/AGENTS.md`;
-    const agentsPath = folder === '.' ? path.join(root, 'AGENTS.md') : path.join(root, folder, 'AGENTS.md');
-    if (existsSync(agentsPath)) continue;
-    missingAgents.add(agentsRelative);
-    const detail =
-      longest !== undefined && longest.lines > 200
-        ? `; ${longest.relative} has ${longest.lines} lines (>200)`
-        : '';
-    addProblem(
-      'agents-index',
-      agentsRelative,
-      1,
-      `missing AGENTS.md for folder with ${group.length} source file(s)${detail}`,
-    );
-  }
-
+function checkAgentsIndex({ root, agentsIndexOption, addProblem }) {
   const scriptPath = agentsIndexOption !== undefined ? path.resolve(agentsIndexOption) : DEFAULT_AGENTS_INDEX;
   if (!existsSync(scriptPath)) {
     addProblem(
@@ -120,20 +94,20 @@ function checkAgentsIndex({ root, sourceFiles, agentsIndexOption, addProblem }) 
   for (const line of stdoutLines) {
     const match = line.match(/^out of date: (.+)$/u);
     if (!match) continue;
-    handled += 1;
     const relative = match[1].replaceAll('\\', '/');
-    if (missingAgents.has(relative)) continue;
+    if (!existsSync(path.join(root, relative))) {
+      add('agents-index', relative, 1, 'missing AGENTS.md; run agents-index.mjs --write --recursive');
+      continue;
+    }
     add('agents-index', relative, 1, 'AGENTS.md index is out of date; run agents-index.mjs --write --recursive');
   }
   for (const line of stderrLines) {
     const missing = line.match(/^missing description: (.+?) \(([^)]+)\)$/u);
     if (missing) {
-      handled += 1;
       const agents = missing[2].replaceAll('\\', '/');
       add('agents-index', agents, 1, `missing description for ${missing[1]}; run agents-index.mjs --write --recursive`);
       continue;
     }
-    handled += 1;
     add('agents-index', '.', 1, line.replace(/^agents-index:\s*/u, ''));
   }
   if (result.status !== 0 && handled === 0) {
@@ -185,7 +159,7 @@ export async function auditPlugin(pluginDir, options = {}) {
     }
   }
 
-  checkAgentsIndex({ root, sourceFiles, agentsIndexOption: options.agentsIndex, addProblem });
+  checkAgentsIndex({ root, agentsIndexOption: options.agentsIndex, addProblem });
 
   const packageJson = readPackageJson(root);
   const clientBundlePath = defaultClientPath(root);
