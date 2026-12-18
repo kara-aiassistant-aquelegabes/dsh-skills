@@ -58,7 +58,10 @@ and folder indexes without executing project code. Its reference is
 `skills/coding-standards/references/python.md`, with the CLI rules in
 `references/python-audit.md`.
 
-`dsh-plugin-standards` ships four helpers for plugin work:
+`dsh-plugin-standards` ships five helpers for plugin work:
+`scripts/check-plugin.mjs` runs the compliance suite in one command (the
+static audit, form schema parity, client bundle freshness and TypeScript
+scaffold check, with required checks that cannot run reported as problems);
 `scripts/build-client.mjs` wraps an esbuild client bundle in the lazy-CJS
 registration, checks it with `--check` and emits a vendored copy with embedded
 defaults; `scripts/init-ts-plugin.mjs` writes or checks the TypeScript plugin
@@ -66,7 +69,8 @@ scaffold, including the vendored build script, tsconfig files, CI workflow and
 merged `package.json` fields; `scripts/check-form-schema.mjs` compares the
 client form metadata with the Host `Config` schema and the four locale
 dictionaries; and `scripts/audit-plugin.mjs` runs the mechanical compliance
-checks of both skills in one pass. The plugin test harness starts at
+checks of both skills in one pass, including git dist freshness and lockfile
+local-link detection. The plugin test harness starts at
 `assets/client-test-harness.ts`, copied into the plugin's `test/` folder. The
 helpers resolve `esbuild`, `typescript` or `agents-index.mjs` from the target
 project, the current directory or a `dsh-skills` clone, and the clone's

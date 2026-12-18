@@ -2,8 +2,8 @@
  * Orchestrator of audit-plugin.
  *
  * Runs the source rules (400-line ceiling, no `any`, AGENTS.md indexes) here
- * and delegates locale, client control, config split, package and dist rules
- * to the sibling modules.
+ * and delegates locale, client control, config split, package, lockfile and
+ * dist rules to the sibling modules.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { defaultClientPath, loadClientMetadata } from '../form-schema/load.mjs';
 import { checkClientControls, checkConfigSplit, checkLocaleIds } from './content.mjs';
 import { discoverSourceFiles } from './files.mjs';
-import { checkDistFreshness, checkPackageFiles } from './package.mjs';
+import { checkDistFreshness, checkLockfile, checkPackageFiles } from './package.mjs';
 import { scanAny } from './text.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -26,6 +26,7 @@ export const RULE_SKILLS = {
   'client-controls': 'dsh-plugin-standards',
   'config-split': 'coding-standards',
   'package-files': 'dsh-plugin-standards',
+  'lockfile-links': 'dsh-plugin-standards',
   'dist-freshness': 'dsh-plugin-standards',
 };
 
@@ -119,7 +120,7 @@ function checkAgentsIndex({ root, agentsIndexOption, addProblem }) {
  *
  * @param {string} pluginDir - plugin root directory.
  * @param {{agentsIndex?: string}} [options]
- * @returns {Promise<{ok: boolean, problems: object[], warnings: object[], summary: {problems: number, files: number}}>}
+ * @returns {Promise<{ok: boolean, problems: object[], warnings: object[], distFreshness: {status: string, message?: string}, summary: {problems: number, files: number}}>}
  */
 export async function auditPlugin(pluginDir, options = {}) {
   const root = path.resolve(pluginDir);
@@ -175,12 +176,14 @@ export async function auditPlugin(pluginDir, options = {}) {
   checkClientControls({ sourceFiles, clientMetadata, metadataError, addProblem, addWarning });
   checkConfigSplit({ pluginDir: root, sourceFiles, addProblem });
   checkPackageFiles({ pluginDir: root, addProblem });
-  checkDistFreshness({ pluginDir: root, addProblem, addWarning });
+  checkLockfile({ pluginDir: root, addProblem });
+  const distFreshness = checkDistFreshness({ pluginDir: root, addProblem, addWarning });
 
   return {
     ok: problems.length === 0,
     problems,
     warnings,
+    distFreshness,
     summary: { problems: problems.length, files: sourceFiles.length },
   };
 }

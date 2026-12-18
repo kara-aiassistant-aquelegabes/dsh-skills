@@ -1,12 +1,9 @@
 #!/usr/bin/env node
 /**
  * Bundle a DSH plugin client entry into the lazy-CJS registration file.
- *
- * esbuild compiles the TypeScript entry to a browser CommonJS bundle with
- * `react` and the shared UI primitives left external, and this script wraps
- * the output in the `window.__ModuleLoader__.load` registration the DSH module
- * table expects. With `--check` it builds in memory and compares bytes without
- * writing, so CI can prove the committed client bundle is current.
+ * esbuild compiles the entry with `react` and the primitives external, and
+ * this script wraps the output for the DSH module table. `--check` compares
+ * bytes in memory without writing.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -48,7 +45,8 @@ failure, 2 usage or environment error.`;
 
 /** Error carrying the process exit code. */
 export class CliError extends Error {
-  /** @param {string} message @param {number} exitCode */
+  /** Create the error with its message and process exit code.
+   * @param {string} message @param {number} exitCode */
   constructor(message, exitCode = 1) {
     super(message);
     this.name = 'CliError';

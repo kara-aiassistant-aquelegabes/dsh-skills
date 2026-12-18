@@ -284,7 +284,8 @@ node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --check
   `scripts/build-client.mjs`; rerun `init-ts-plugin.mjs --write` (or
   `build-client.mjs --emit-script scripts/build-client.mjs --id @scope/plugin`)
   after upgrading the skill so the committed copy matches the new template.
-  The root workstream wires `check-plugin` to run `init-ts-plugin.mjs --check`.
+  `scripts/check-plugin.mjs` runs `init-ts-plugin.mjs --check` for a TypeScript
+  plugin with a client.
 
 ## CI
 
