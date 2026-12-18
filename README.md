@@ -8,7 +8,7 @@ references, helpers, and copyable components an agent needs to apply it.
 
 | Skill | Problem it solves |
 |---|---|
-| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, sidebar pages without a way back to settings, client bundles that drift from source, form metadata that disagrees with the Host Config schema, and plugin upgrades that leave no mounted generation. This skill sets the compliance, visibility, settings, component, panel action, sidebar and localization rules, lists the native components to reuse, supplies the missing components, and ships client bundling, form parity, plugin audit, build/CI and live-reload helpers. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
+| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI drifts: TypeScript plugins without a canonical scaffold, existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, sidebar pages without a way back to settings, client bundles that drift from source, form metadata that disagrees with the Host Config schema, and plugin upgrades that leave no mounted generation. This skill sets the compliance, visibility, settings, component, panel action, sidebar and localization rules, lists the native components to reuse, supplies the missing components, and ships client bundling, client test harness, TypeScript plugin scaffold, form parity, plugin audit, build/CI and live-reload helpers. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
 | [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, Python code has no PEP 8 baseline or audit, immutable configuration and user-managed settings are mixed together, and growing folders have no function index, so finding one function means reading a whole file. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, Python and PEP 8, the `config.json` versus `config.ts`/`config.js` split, `AGENTS.md` indexes with a generator script, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
 
 ## Installing
@@ -58,15 +58,19 @@ and folder indexes without executing project code. Its reference is
 `skills/coding-standards/references/python.md`, with the CLI rules in
 `references/python-audit.md`.
 
-`dsh-plugin-standards` ships three helpers for plugin work:
+`dsh-plugin-standards` ships four helpers for plugin work:
 `scripts/build-client.mjs` wraps an esbuild client bundle in the lazy-CJS
-registration and checks it with `--check`; `scripts/check-form-schema.mjs`
-compares the client form metadata with the Host `Config` schema and the four
-locale dictionaries; and `scripts/audit-plugin.mjs` runs the mechanical
-compliance checks of both skills in one pass. They resolve `esbuild`,
-`typescript` or `agents-index.mjs` from the target project, the current
-directory or a `dsh-skills` clone, and the clone's `npm install` provides the
-pinned dev dependencies.
+registration, checks it with `--check` and emits a vendored copy with embedded
+defaults; `scripts/init-ts-plugin.mjs` writes or checks the TypeScript plugin
+scaffold, including the vendored build script, tsconfig files, CI workflow and
+merged `package.json` fields; `scripts/check-form-schema.mjs` compares the
+client form metadata with the Host `Config` schema and the four locale
+dictionaries; and `scripts/audit-plugin.mjs` runs the mechanical compliance
+checks of both skills in one pass. The plugin test harness starts at
+`assets/client-test-harness.ts`, copied into the plugin's `test/` folder. The
+helpers resolve `esbuild`, `typescript` or `agents-index.mjs` from the target
+project, the current directory or a `dsh-skills` clone, and the clone's
+`npm install` provides the pinned dev dependencies.
 
 ## Reporting a problem with a skill
 
