@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, and translations. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 11 references, 4 assets, 11 scripts |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 12 references, 4 assets, 11 scripts |
 | `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 13 scripts |
 
 ### dsh-plugin-standards tools
@@ -84,6 +84,10 @@ repository root.
 - `skills/dsh-plugin-standards/references/live-reload.md`: upgrading a loaded
   plugin when `main` or `exports` changes, mount-record verification, host
   logger inspection, `ctx.logger` shape, and bridge cleanup.
+- `skills/dsh-plugin-standards/references/host-services.md`: minimal
+  `PluginContext` for `apply(ctx, rawConfig)`, typed `ctx.get` accessor, DSH
+  0.3.0-rc.1 host service shapes, boundary casts, ambient declarations for
+  untyped dependencies, and typing the context in tests.
 - `skills/dsh-plugin-standards/assets/searchable-select.js`: searchable
   single-select component built on the native `Menu`.
 - `skills/dsh-plugin-standards/assets/searchable-multi-select.js`: searchable
