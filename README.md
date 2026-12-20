@@ -49,7 +49,10 @@ is not installed, it continues with the UI rules and says so.
 package resolvable from the target project or the skill checkout; running
 `npm install` in the clone provides it. The generator indexes JavaScript,
 TypeScript and Python files; Python folders use Python 3.10 or newer and do
-not need TypeScript.
+not need TypeScript. With `--write --fill-from-comments`, it harvests a
+missing JavaScript or TypeScript description from `@returns` text or a
+detached comment above the function and inserts it as a one-line summary in
+the source; Python files are not rewritten.
 
 `coding-standards` ships the Python audit at
 `skills/coding-standards/scripts/audit-python.mjs`. It checks the PEP 8
