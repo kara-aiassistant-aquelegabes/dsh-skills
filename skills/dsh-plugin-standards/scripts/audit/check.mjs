@@ -11,9 +11,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultClientPath, loadClientMetadata } from '../form-schema/load.mjs';
 import { checkClientControls, checkConfigSplit, checkLocaleIds } from './content.mjs';
-import { discoverSourceFiles } from './files.mjs';
+import { discoverSourceFiles, embeddedBuildOutput } from './files.mjs';
 import { checkDistFreshness, checkLockfile, checkPackageFiles } from './package.mjs';
-import { scanAny } from './text.mjs';
+import { hasGeneratedBanner, scanAny } from './text.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -147,8 +147,14 @@ export async function auditPlugin(pluginDir, options = {}) {
   const addProblem = (rule, file, line, message) => push(problems, problemKeys, rule, file, line, message);
   const addWarning = (rule, file, line, message) => push(warnings, warningKeys, rule, file, line, message);
 
+  const buildClientPath = path.join(root, 'scripts', 'build-client.mjs');
+  const generatedOutput = existsSync(buildClientPath)
+    ? embeddedBuildOutput(readFileSync(buildClientPath, 'utf8'))
+    : undefined;
+
   for (const file of sourceFiles) {
-    if (file.lines > 400) {
+    const generated = hasGeneratedBanner(file.text) || file.relative === generatedOutput;
+    if (file.lines > 400 && !generated) {
       addProblem('source-file-length', file.relative, 401, `file has ${file.lines} lines, above the 400-line ceiling`);
     }
     const top = file.relative.split('/')[0];

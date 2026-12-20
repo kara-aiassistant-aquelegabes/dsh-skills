@@ -6,7 +6,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { countLines, lineAt, stripCommentsOnly } from './text.mjs';
+import { countLines, lineAt, stripCodeNoise, stripCommentsOnly } from './text.mjs';
 
 /** Directories never treated as hand-written source. */
 export const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'vendor']);
@@ -185,6 +185,62 @@ export function exportsConfigNamed(text) {
     /\bexport\s+(?:const|let|var|function|class)\s+Config\b/u.test(code) ||
     /\bexport\s*\{[^}]*\bConfig\b[^}]*\}/u.test(code)
   );
+}
+
+/**
+ * Whether a config module path is the canonical Host schema location: the
+ * plugin root or `src/`. A nested feature module named `config.*` is not.
+ *
+ * @param {string} relative - plugin-relative posix path.
+ * @returns {boolean}
+ */
+export function isCanonicalConfigModule(relative) {
+  return (
+    relative === 'config.ts' ||
+    relative === 'config.js' ||
+    relative === 'src/config.ts' ||
+    relative === 'src/config.js'
+  );
+}
+
+/**
+ * Whether source text declares a schemastery-shaped schema under a name
+ * other than `Config`: it imports schemastery, assigns through `Schema.*`,
+ * or exports an object literal with a schema `dict` and an object `type`.
+ * A nested store module that only reads and writes its own settings file
+ * matches none of these and stays silent.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function hasSchemaShapedConfig(text) {
+  const code = stripCommentsOnly(text);
+  if (/(?:from\s*|require\s*\(\s*|import\s*\(\s*)['"][^'"]*schemastery[^'"]*['"]/u.test(code)) return true;
+  if (/\bSchema\s*\./u.test(stripCodeNoise(text))) return true;
+  const assign = /\bexport\s+(?:const|let|var)\s+[_$A-Za-z][\w$]*\s*=\s*\{/u.exec(code);
+  if (assign !== null) {
+    const body = code.slice(assign.index, assign.index + 2000);
+    if (/\bdict\s*:/u.test(body) && /\btype\s*:\s*['"]object['"]/u.test(body)) return true;
+  }
+  return false;
+}
+
+/**
+ * Read the literal `out` value of `EMBEDDED_DEFAULTS` from a vendored
+ * `build-client.mjs` copy, returned as a normalized plugin-relative posix
+ * path. Only an exact quoted literal inside the object counts; an
+ * expression or a `null` marker yields `undefined`.
+ *
+ * @param {string} text - text of `scripts/build-client.mjs`.
+ * @returns {string|undefined}
+ */
+export function embeddedBuildOutput(text) {
+  const block = /\bconst\s+EMBEDDED_DEFAULTS\s*=\s*\{([\s\S]*?)\};/u.exec(text);
+  if (block === null) return undefined;
+  const out = /^\s*out\s*:\s*(['"])([^'"]+)\1\s*,?\s*$/mu.exec(block[1]);
+  if (out === null) return undefined;
+  const value = out[2].replaceAll('\\', '/').replace(/^\.\//u, '');
+  return value === '' ? undefined : value;
 }
 
 /**
