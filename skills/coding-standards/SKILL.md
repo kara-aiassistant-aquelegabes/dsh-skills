@@ -173,8 +173,12 @@ The script scans JavaScript, TypeScript and Python files, preserves manual
 notes, and keeps descriptions already in the table. A Python description
 comes from the function docstring, then a leading `#` comment. When it reports
 a missing description, add a leading summary comment or edit the description
-in `AGENTS.md` and run it again. Format, flags and limitations:
-[references/agents-index.md](references/agents-index.md).
+in `AGENTS.md` and run it again. With `--write`, `--fill-from-comments`
+harvests that first draft for JavaScript and TypeScript functions from
+`@returns` text or a detached comment above the declaration, inserts it as a
+one-line summary in the source, and lists what it cannot derive; it is a
+usage error with `--check`, and Python files are not rewritten. Format, flags
+and limitations: [references/agents-index.md](references/agents-index.md).
 
 ## Working with non-compliant code
 
