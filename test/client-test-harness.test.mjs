@@ -58,6 +58,29 @@ const BUNDLE = `window.__ModuleLoader__.load({
 });
 `;
 
+const BUNDLE_ID_SLOT = `window.__ModuleLoader__.load({
+  id: '@test/plugin',
+  factory(require) {
+    var module = { exports: {} };
+    var exports = module.exports;
+    (function (module, exports, require) {
+      function Page() { return null; }
+      function apply(ctx) {
+        ctx.slots.inject('sidebar.panellist', function () {
+          ctx.slots.register(
+            { name: 'sidebar.panellist', id: '@test/plugin#panel', order: 20, locale: 'test-plugin' },
+            Page,
+          );
+          return true;
+        });
+      }
+      module.exports.apply = apply;
+    })(module, exports, require);
+    return { ...module.exports };
+  },
+});
+`;
+
 const BAD_REQUIRE = `window.__ModuleLoader__.load({
   id: '@test/bad',
   factory(require) {
@@ -83,6 +106,7 @@ const testDirectory = path.join(workspace, 'test');
 mkdirSync(testDirectory, { recursive: true });
 mkdirSync(path.join(workspace, 'dist'), { recursive: true });
 writeFileSync(path.join(workspace, 'dist/client.js'), BUNDLE, 'utf8');
+writeFileSync(path.join(workspace, 'id-slot.js'), BUNDLE_ID_SLOT, 'utf8');
 writeFileSync(path.join(workspace, 'bad-require.js'), BAD_REQUIRE, 'utf8');
 writeFileSync(path.join(workspace, 'no-registration.js'), NO_REGISTRATION, 'utf8');
 writeFileSync(path.join(workspace, 'no-apply.js'), NO_APPLY, 'utf8');
@@ -198,6 +222,17 @@ test('applyClient captures slot and locale registrations and effects', () => {
   const t = harness.makeT(applied.dictionaries[0].dicts.en);
   const translated = harness.applyClient(client.module, { t });
   assert.equal(translated.ctx.locale.bind()('title', { name: 'Ana' }), 'Title Ana');
+});
+
+test('applyClient captures a slot registered with id instead of key', () => {
+  const client = harness.loadClient({ bundlePath: path.join(workspace, 'id-slot.js') });
+  const applied = harness.applyClient(client.module);
+  assert.equal(applied.registrations.length, 1);
+  assert.equal(applied.registrations[0].options.name, 'sidebar.panellist');
+  assert.equal(applied.registrations[0].options.id, '@test/plugin#panel');
+  assert.equal(applied.registrations[0].options.key, undefined);
+  assert.equal(applied.registrations[0].options.order, 20);
+  assert.deepEqual(applied.slotInjectNames, ['sidebar.panellist']);
 });
 
 test('makeT falls back to the raw key and fills placeholders', () => {

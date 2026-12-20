@@ -3,11 +3,13 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'skills/dsh-plugin-standards/scripts/init-ts-plugin.mjs');
+const HARNESS_ASSET = path.join(ROOT, 'skills/dsh-plugin-standards/assets/client-test-harness.ts');
+const scaffoldModule = await import(pathToFileURL(SCRIPT).href);
 const roots = [];
 
 after(() => {
@@ -76,7 +78,7 @@ test('write creates canonical files and merges package.json fields', () => {
   const root = fixture();
   const result = run(root, ['--write']);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /scaffold: wrote 7 files for @test\/plugin/u);
+  assert.match(result.stdout, /scaffold: wrote 9 files for @test\/plugin/u);
 
   const base = JSON.parse(readFileSync(path.join(root, 'tsconfig.base.json'), 'utf8'));
   assert.equal(base.compilerOptions.strict, true);
@@ -137,7 +139,8 @@ test('write is idempotent and --check passes in text and JSON modes', () => {
   assert.equal(run(root, ['--write']).status, 0);
   const files = [
     'tsconfig.base.json', 'tsconfig.build.json', 'tsconfig.client.json', 'tsconfig.test.json',
-    '.github/workflows/test.yml', 'scripts/build-client.mjs', 'package.json',
+    '.github/workflows/test.yml', 'scripts/build-client.mjs',
+    'test/client-harness.ts', 'test/client.test.ts', 'package.json',
   ];
   const before = new Map(files.map((file) => [file, readFileSync(path.join(root, file), 'utf8')]));
   const second = run(root, ['--write']);
@@ -379,4 +382,87 @@ test('generated build script builds with no flags and checks a tiny entry', () =
   const check = spawnSync(process.execPath, [script, '--check'], { cwd: root, encoding: 'utf8', env });
   assert.equal(check.status, 0, check.stderr);
   assert.match(check.stdout, /ok: dist\/client\.js is up to date/u);
+});
+
+test('detectClientPrimitives reads multiline and aliased imports, else falls back to defaults', () => {
+  const entry = [
+    'import {',
+    '  Tooltip,',
+    '  IconSettingsOutlineRegular,',
+    "} from '@deepseek-ai/dsh-client-ui-primitives/client';",
+    "import { Switch as Toggle } from '@deepseek-ai/dsh-client-ui-primitives/client';",
+    "import { Menu } from 'somewhere-else';",
+    '',
+  ].join('\n');
+  assert.deepEqual(scaffoldModule.detectClientPrimitives(entry), [
+    'Tooltip', 'IconSettingsOutlineRegular', 'Switch',
+  ]);
+  const defaults = ['SegmentedTabs', 'Menu', 'Switch', 'Checkbox', 'Input', 'Button'];
+  assert.deepEqual(scaffoldModule.detectClientPrimitives(undefined), defaults);
+  assert.deepEqual(scaffoldModule.detectClientPrimitives("import { useState } from 'react';\n"), defaults);
+});
+
+test('write emits the client test pair with detected primitives and slot fields, only when absent', () => {
+  const root = fixture();
+  write(root, 'src/client/entry.ts', [
+    'import {',
+    '  Tooltip,',
+    '  IconSettingsOutlineRegular,',
+    "} from '@deepseek-ai/dsh-client-ui-primitives/client';",
+    "export const inject = ['sidebar.panellist', 'main'];",
+    "const PANEL_ID = '@test/plugin#panel';",
+    'export function apply(ctx: { slots: unknown }): void {',
+    "  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(",
+    "    { name: 'sidebar.panellist', id: PANEL_ID, locale: 'test' }, () => null));",
+    "  ctx.slots.inject('main', () => ctx.slots.register(",
+    "    { name: 'main', key: '@test/plugin#panel', locale: 'test' }, () => null));",
+    '}',
+    '',
+  ].join('\n'));
+  const result = run(root, ['--write', '--json']);
+  assert.equal(result.status, 0, result.stderr);
+  const written = JSON.parse(result.stdout).written;
+  assert.ok(written.includes('test/client-harness.ts'));
+  assert.ok(written.includes('test/client.test.ts'));
+  assert.equal(
+    readFileSync(path.join(root, 'test/client-harness.ts'), 'utf8'),
+    readFileSync(HARNESS_ASSET, 'utf8'),
+  );
+  const starter = readFileSync(path.join(root, 'test/client.test.ts'), 'utf8');
+  assert.match(starter, /const primitiveNames = \["Tooltip", "IconSettingsOutlineRegular"\];/u);
+  assert.match(starter, /assert\.equal\(client\.registration\.id, "@test\/plugin"\);/u);
+  assert.match(starter, /assert\.deepEqual\(client\.module\.inject, \["sidebar\.panellist", "main"\]\);/u);
+  assert.match(starter, /assert\.deepEqual\(applied\.slotInjectNames, \["sidebar\.panellist", "main"\]\);/u);
+  assert.match(starter, /assert\.equal\(slot0\.options\.id, "@test\/plugin#panel"\);/u);
+  assert.match(starter, /assert\.equal\(slot1\.options\.key, "@test\/plugin#panel"\);/u);
+  assert.match(starter, /assert\.equal\(applied\.registrations\.length, 2\);/u);
+
+  writeFileSync(path.join(root, 'test/client.test.ts'), `${starter}// local edit\n`, 'utf8');
+  const second = run(root, ['--write', '--json']);
+  assert.equal(second.status, 0, second.stderr);
+  const secondWritten = JSON.parse(second.stdout).written;
+  assert.ok(!secondWritten.includes('test/client.test.ts'));
+  assert.ok(!secondWritten.includes('test/client-harness.ts'));
+  assert.match(readFileSync(path.join(root, 'test/client.test.ts'), 'utf8'), /local edit/u);
+  assert.equal(run(root, ['--check']).status, 0);
+});
+
+test('write without an entry emits the pair with harness defaults and an extension comment', () => {
+  const root = fixture();
+  assert.equal(run(root, ['--write']).status, 0);
+  const starter = readFileSync(path.join(root, 'test/client.test.ts'), 'utf8');
+  assert.match(
+    starter,
+    /const primitiveNames = \["SegmentedTabs", "Menu", "Switch", "Checkbox", "Input", "Button"\];/u,
+  );
+  assert.match(starter, /Extend primitiveNames/u);
+  assert.match(starter, /No entry was found at scaffold time/u);
+  // --check is existence-only for the pair: edits pass, a missing file fails.
+  writeFileSync(path.join(root, 'test/client.test.ts'), `${starter}// local edit\n`, 'utf8');
+  assert.equal(run(root, ['--check']).status, 0);
+  rmSync(path.join(root, 'test/client.test.ts'));
+  const problems = problemsOf(run(root, ['--check', '--json']));
+  assert.ok(problems.some(
+    (problem) => problem.rule === 'file-missing' && problem.file === 'test/client.test.ts',
+  ));
 });
