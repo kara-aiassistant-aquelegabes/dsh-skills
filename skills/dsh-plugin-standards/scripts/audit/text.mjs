@@ -14,6 +14,56 @@ export function countLines(text) {
   return lines.length;
 }
 
+/**
+ * Whether the leading comment block of a file carries a generated banner.
+ *
+ * Only the first 10 lines are inspected, and only up to the first
+ * non-blank, non-comment line. The block counts when it contains an
+ * `@generated` token, or both a generated marker (`generated` or
+ * `auto-generated`) and a do-not-edit instruction. A passing mention of
+ * generation, or a banner after code has started, does not count.
+ *
+ * @param {string} text - source file content.
+ * @returns {boolean}
+ */
+export function hasGeneratedBanner(text) {
+  const collected = [];
+  let inBlock = false;
+  for (const line of text.split('\n').slice(0, 10)) {
+    const trimmed = line.trim();
+    if (inBlock) {
+      collected.push(line);
+      const close = line.indexOf('*/');
+      if (close !== -1) {
+        inBlock = false;
+        if (line.slice(close + 2).trim() !== '') break;
+      }
+      continue;
+    }
+    if (trimmed === '') continue;
+    if (trimmed.startsWith('//')) {
+      collected.push(line);
+      continue;
+    }
+    if (trimmed.startsWith('/*')) {
+      collected.push(line);
+      const close = line.indexOf('*/', line.indexOf('/*') + 2);
+      if (close === -1) {
+        inBlock = true;
+      } else if (line.slice(close + 2).trim() !== '') {
+        break;
+      }
+      continue;
+    }
+    break;
+  }
+  const block = collected.join('\n').toLowerCase();
+  if (/@generated\b/u.test(block)) return true;
+  const generated = /\bgenerated\b/u.test(block);
+  const doNotEdit = /do\s+not\s+edit|don't\s+edit|do-not-edit/u.test(block);
+  return generated && doNotEdit;
+}
+
 /** 1-based line number of a character offset. */
 export function lineAt(text, index) {
   let line = 1;

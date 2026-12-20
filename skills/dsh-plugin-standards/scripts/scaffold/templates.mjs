@@ -143,6 +143,13 @@ export const CANONICAL_SCRIPTS = {
 const TEST_RUNNER = /(?:^|\s)(?:node\s+--test|node\s+\S+\.(?:m?js|ts|mts)|vitest|jest|mocha)(?:\s|$)/u;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
 const PACKAGE_ID = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
+const SCRIPT_LITERAL = /scripts\/[A-Za-z0-9][A-Za-z0-9._/-]*\.mjs/gu;
+const TEST_MJS_GLOB = /[^\s"']*\*\.test\.mjs/gu;
+
+/** Exact `files` entries from the pre-scaffold layout that `dist` supersedes. */
+export const STALE_FILE_ENTRIES = ['lib', 'client.js'];
+
+const CANONICAL_SCRIPT_KEYS = new Set(Object.keys(CANONICAL_SCRIPTS));
 
 /** Check whether a value is a plain object record. */
 export function isRecord(value) {
@@ -184,9 +191,72 @@ function mergeExports(current) {
   };
 }
 
-/** Ensure the files list contains dist, keeping existing entries. */
+/**
+ * Detect known-stale package.json entries from the pre-scaffold layout.
+ *
+ * Pure: it never touches the filesystem. The caller decides whether a
+ * script target exists by passing `scriptTargetExists` (a predicate over a
+ * plugin-relative `scripts/*.mjs` path); without it, missing-target warnings
+ * are skipped. `files` entries `lib` and `client.js` are reported as pruned
+ * because the canonical `dist` entry supersedes them. Non-canonical scripts
+ * are only warned about, never pruned: a missing literal `scripts/*.mjs`
+ * target or a `*.test.mjs` glob. Canonical script keys are exempt, so a
+ * preserved valid `scripts.test` (including one globbing `.mjs` tests) is
+ * left untouched and unmentioned. Unknown entries are never reported.
+ *
+ * @param {object|undefined} current - parsed package.json, when present.
+ * @param {{scriptTargetExists?: (path: string) => boolean}} [options]
+ * @returns {Array<{field: string, entry: string, action: 'pruned'|'warned', reason: string}>}
+ */
+export function stalePackageEntries(current, options = {}) {
+  const entries = [];
+  if (!isRecord(current)) return entries;
+  if (Array.isArray(current.files)) {
+    for (const entry of current.files) {
+      if (typeof entry === 'string' && STALE_FILE_ENTRIES.includes(entry)) {
+        entries.push({
+          field: 'files',
+          entry,
+          action: 'pruned',
+          reason: 'stale pre-scaffold entry superseded by "dist"',
+        });
+      }
+    }
+  }
+  if (isRecord(current.scripts)) {
+    const targetExists = typeof options.scriptTargetExists === 'function' ? options.scriptTargetExists : null;
+    for (const [key, value] of Object.entries(current.scripts)) {
+      if (CANONICAL_SCRIPT_KEYS.has(key) || typeof value !== 'string') continue;
+      for (const match of value.matchAll(TEST_MJS_GLOB)) {
+        entries.push({
+          field: `scripts.${key}`,
+          entry: match[0],
+          action: 'warned',
+          reason: 'references a *.test.mjs glob from the old layout; left in place for review',
+        });
+      }
+      if (targetExists !== null) {
+        for (const match of value.matchAll(SCRIPT_LITERAL)) {
+          if (!targetExists(match[0])) {
+            entries.push({
+              field: `scripts.${key}`,
+              entry: match[0],
+              action: 'warned',
+              reason: 'referenced script file does not exist; left in place for review',
+            });
+          }
+        }
+      }
+    }
+  }
+  return entries;
+}
+
+/** Ensure the files list contains dist, pruning known-stale entries and keeping the rest. */
 function mergeFiles(current) {
-  const files = Array.isArray(current) ? current.filter((entry) => typeof entry === 'string') : [];
+  const files = Array.isArray(current)
+    ? current.filter((entry) => typeof entry === 'string' && !STALE_FILE_ENTRIES.includes(entry))
+    : [];
   if (!files.includes('dist')) files.unshift('dist');
   return files;
 }
@@ -221,11 +291,19 @@ function mergeDevDependencies(current) {
 /**
  * Merge the canonical scaffold fields into an existing manifest.
  *
+ * Known-stale `files` entries are pruned (see stalePackageEntries); when
+ * `options.staleCollector` is an array, the detected stale entries are
+ * pushed onto it so the caller can report them. `options.scriptTargetExists`
+ * is forwarded to that detection and stays the caller's filesystem concern.
+ *
  * @param {object|undefined} current - parsed package.json, when present.
- * @param {{id: string}} options - resolved package id.
+ * @param {{id: string, staleCollector?: Array<object>, scriptTargetExists?: (path: string) => boolean}} options
  * @returns {object}
  */
-export function mergePackage(current, { id }) {
+export function mergePackage(current, { id, staleCollector, scriptTargetExists } = {}) {
+  if (Array.isArray(staleCollector)) {
+    staleCollector.push(...stalePackageEntries(current, { scriptTargetExists }));
+  }
   const next = { ...(isRecord(current) ? current : {}) };
   if (typeof next.name !== 'string' || next.name === '') next.name = id;
   if (next.version === undefined) next.version = '0.1.0';
@@ -268,16 +346,30 @@ function checkExports(problems, exportsField) {
 /**
  * Check the package.json fields owned by the scaffold.
  *
+ * Also flags known-stale entries (see stalePackageEntries): `files` entries
+ * `lib` and `client.js`, and non-canonical scripts referencing a missing
+ * literal `scripts/*.mjs` target or a `*.test.mjs` glob. The missing-target
+ * check needs the plugin directory, so it runs only when the caller passes
+ * `options.scriptTargetExists`; the other stale rules are pure.
+ *
  * @param {object} pkg - parsed package.json.
+ * @param {{scriptTargetExists?: (path: string) => boolean}} [options]
  * @returns {Array<{rule: string, file: string, message: string}>}
  */
-export function validatePackage(pkg) {
+export function validatePackage(pkg, options = {}) {
   const problems = [];
   if (pkg.main !== PACKAGE_MAIN) addProblem(problems, 'package-main', `main must be "${PACKAGE_MAIN}"`);
   if (pkg.types !== PACKAGE_TYPES) addProblem(problems, 'package-types', `types must be "${PACKAGE_TYPES}"`);
   checkExports(problems, pkg.exports);
   if (!Array.isArray(pkg.files) || !pkg.files.includes('dist')) {
     addProblem(problems, 'package-files', 'files must include "dist"');
+  }
+  for (const stale of stalePackageEntries(pkg, options)) {
+    if (stale.action === 'pruned') {
+      addProblem(problems, 'package-files', `files entry "${stale.entry}" is stale: ${stale.reason}`);
+    } else {
+      addProblem(problems, 'package-scripts', `${stale.field} "${stale.entry}" is stale: ${stale.reason}`);
+    }
   }
   if (!isRecord(pkg.engines) || pkg.engines.node !== PACKAGE_ENGINE_NODE) {
     addProblem(problems, 'package-engines', `engines.node must be "${PACKAGE_ENGINE_NODE}"`);

@@ -282,7 +282,16 @@ node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --check
   scripts, dependencies, `description`, `version` and exports stay. An existing
   `test` script is preserved when it runs `npm run typecheck` and a test
   runner. Any `@deepseek-ai/*` devDependency must be an exact version;
-  `--write` does not invent versions for those packages.
+  `--write` does not invent versions for those packages. One narrow
+  exception to the merge is named in the `--write` summary (text lines and
+  the `pruned`/`warnings` fields with `--json`): the exact `files` entries
+  `lib` and `client.js` are pruned once `dist` is added, because the new
+  layout supersedes them, and a non-canonical script that references a
+  missing literal `scripts/*.mjs` file or a `*.test.mjs` glob is warned
+  about but left in place for review. Unknown entries stay untouched and
+  unmentioned, and a preserved valid `test` script is not mentioned either.
+  `--check` flags the same known-stale entries under `package-files` and
+  `package-scripts`.
 - `--package <id>` supplies the id when `package.json` is missing or unnamed.
   `--entry`/`--out` change embedded defaults; pass them to `--check` too.
 - `--check` compares the template files and generated `scripts/build-client.mjs`

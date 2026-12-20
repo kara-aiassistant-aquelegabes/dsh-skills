@@ -49,7 +49,10 @@ is not installed, it continues with the UI rules and says so.
 package resolvable from the target project or the skill checkout; running
 `npm install` in the clone provides it. The generator indexes JavaScript,
 TypeScript and Python files; Python folders use Python 3.10 or newer and do
-not need TypeScript.
+not need TypeScript. With `--write --fill-from-comments`, it harvests a
+missing JavaScript or TypeScript description from `@returns` text or a
+detached comment above the function and inserts it as a one-line summary in
+the source; Python files are not rewritten.
 
 `coding-standards` ships the Python audit at
 `skills/coding-standards/scripts/audit-python.mjs`. It checks the PEP 8
@@ -57,6 +60,13 @@ mechanical rules and house rules such as the 400-line ceiling, `typing.Any`
 and folder indexes without executing project code. Its reference is
 `skills/coding-standards/references/python.md`, with the CLI rules in
 `references/python-audit.md`.
+
+`coding-standards` ships the JSDoc-to-TypeScript converter at
+`skills/coding-standards/scripts/jsdoc-to-ts.mjs`. During a JavaScript to
+TypeScript port it rewrites the mechanical subset of JSDoc `@param` and
+`@returns` types as TypeScript annotations and reports the rest as a
+punch list to fix against the project's type modules. The workflow is in
+`skills/coding-standards/references/typescript-javascript.md`.
 
 `dsh-plugin-standards` ships five helpers for plugin work:
 `scripts/check-plugin.mjs` runs the compliance suite in one command (the

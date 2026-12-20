@@ -181,16 +181,17 @@ function addFunction(context, entry) {
       .map((parameter) => parameter.getText(sourceFile).replace(/\s+/g, ' ').trim())
       .filter(Boolean)
       .join(', ') || 'none'
-  const description = descriptionFromComments(context, entry.commentNode)
-  functions.push({ name: entry.name, startLine, endLine, parameters, description })
+  const { description, harvest } = commentInfo(context, entry.commentNode)
+  functions.push({ name: entry.name, startLine, endLine, parameters, description, harvest })
 }
 
-function descriptionFromComments(context, node) {
+function commentInfo(context, node) {
   const { ts, sourceFile, text } = context
   const ranges = ts.getLeadingCommentRanges(text, node.getFullStart()) ?? []
-  if (ranges.length === 0) return null
+  if (ranges.length === 0) return { description: null, harvest: null }
 
   const declarationStart = node.getStart(sourceFile)
+  const declarationLine = sourceFile.getLineAndCharacterOfPosition(declarationStart).line + 1
   const attached = []
   let anchor = declarationStart
   for (let index = ranges.length - 1; index >= 0; index -= 1) {
@@ -202,16 +203,72 @@ function descriptionFromComments(context, node) {
     anchor = range.pos
   }
 
+  const cleaned = cleanedComments(context, attached)
+  const description = cleaned.length === 0 ? null : firstSentence(summaryFromComments(cleaned))
+  if (description) return { description, harvest: null }
+
+  if (attached.length > 0) {
+    const summary = firstSentence(returnsFromComments(cleaned))
+    if (!summary) return { description: null, harvest: null }
+    const insertLine = sourceFile.getLineAndCharacterOfPosition(attached[0].pos).line + 1
+    return { description: null, harvest: { summary, insertLine } }
+  }
+
+  const detached = detachedGroup(context, ranges, declarationStart)
+  const detachedCleaned = cleanedComments(context, detached)
+  if (detachedCleaned.length === 0) return { description: null, harvest: null }
+  const summary =
+    firstSentence(summaryFromComments(detachedCleaned)) || firstSentence(returnsFromComments(detachedCleaned))
+  if (!summary) return { description: null, harvest: null }
+  return { description: null, harvest: { summary, insertLine: declarationLine } }
+}
+
+function cleanedComments(context, ranges) {
+  const { text } = context
   const cleaned = []
-  for (const range of attached) {
+  for (const range of ranges) {
     const raw = text.slice(range.pos, range.end)
     const body = cleanComment(raw)
     if (!body || DIRECTIVE.test(body.split(/\r?\n/)[0].trim())) continue
     cleaned.push(body)
   }
-  if (cleaned.length === 0) return null
+  return cleaned
+}
 
-  return firstSentence(summaryFromComments(cleaned))
+function detachedGroup(context, ranges, declarationStart) {
+  const { text } = context
+  const group = []
+  let anchor = declarationStart
+  for (let index = ranges.length - 1; index >= 0; index -= 1) {
+    const range = ranges[index]
+    if (range.end > anchor) continue
+    const gapLines = (text.slice(range.end, anchor).match(/\n/g) ?? []).length
+    if (group.length > 0 && gapLines > 1) break
+    group.unshift(range)
+    anchor = range.pos
+  }
+  return group
+}
+
+function returnsFromComments(parts) {
+  const lines = parts
+    .join('\n')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const tagIndex = lines.findIndex((line) => /^@returns?\b/i.test(line))
+  if (tagIndex === -1) return ''
+  const first = lines[tagIndex]
+    .replace(/^@returns?\s*/i, '')
+    .replace(/^\{[^}]*\}\s*/, '')
+    .trim()
+  const rest = []
+  if (first) rest.push(first)
+  for (let index = tagIndex + 1; index < lines.length; index += 1) {
+    if (lines[index].startsWith('@')) break
+    rest.push(lines[index])
+  }
+  return rest.join(' ')
 }
 
 function cleanComment(raw) {

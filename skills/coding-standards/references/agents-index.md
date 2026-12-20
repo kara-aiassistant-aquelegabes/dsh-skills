@@ -38,6 +38,11 @@ node <skill-dir>/scripts/agents-index.mjs <folder> --check
   qualifying data-only folder.
 - `--check` compares without writing and fails when the file is stale or
   missing, or a description is missing.
+- `--fill-from-comments` is valid only together with `--write`; combined
+  with `--check` or used without `--write` it exits `2` as a usage error.
+  It harvests a one-line summary for a function missing a description and
+  inserts it as a `/** ... */` comment in the source (see Descriptions).
+  JavaScript and TypeScript only; Python files are never rewritten.
 - `--recursive` walks subfolders and processes those with two or more direct
   source files, a file above 200 lines, or an existing managed block.
 - `--typescript <path>` loads the compiler from that directory. The path may
@@ -166,6 +171,27 @@ No named functions; data-only source files: `en.ts`, `pt.ts`.
 - Otherwise write `TODO: describe this function.` and exit with code 1.
   Add a leading summary comment or edit the description in `AGENTS.md` and run
   the script again; the edited description is preserved on the next run.
+
+With `--write --fill-from-comments`, a function that would otherwise be
+missing gets a first draft harvested from the comments already in the file,
+in this order:
+
+- the `@returns` text of its leading comment block, when that block has no
+  prose summary (only tags such as `@param` and `@returns`). The inserted
+  one-line comment goes above that block, so the next run reads it as the
+  leading summary.
+- the nearest detached comment block above the declaration, separated from
+  it by more than one newline, when the function has no leading comment.
+  The inserted one-line comment goes directly above the declaration.
+
+The fill runs after parsing and before the index is rendered, so line
+ranges already reflect the inserted lines. A description already stored in
+the table is kept and the source is left untouched, as is a function whose
+leading comment already yields a description. Functions with no harvestable
+comment are listed on stderr as `no harvestable comment for <file>:<name>`
+and still fail as missing. `--check` is unchanged: it never fills, and still
+fails when a description is absent, even if one could be harvested. Python
+files are out of scope for the fill.
 
 ## Format
 

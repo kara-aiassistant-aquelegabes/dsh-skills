@@ -20,6 +20,11 @@ Generate or check per-folder AGENTS.md function indexes.
 Options:
   --write      Create or update AGENTS.md files
   --check      Report drift and missing descriptions without writing
+  --fill-from-comments
+               With --write only: insert a one-line /** ... */ summary
+               harvested from @returns text or a detached comment above
+               each function missing a description. JavaScript and
+               TypeScript only; Python files are not rewritten.
   --recursive  Process subfolders that qualify or already have an index
   --typescript <path>
                Directory with the typescript compiler API: a project
@@ -63,11 +68,20 @@ function main(argv) {
 }
 
 function parseArgs(argv) {
-  const options = { write: false, check: false, recursive: false, help: false, paths: [], typescript: null }
+  const options = {
+    write: false,
+    check: false,
+    fillFromComments: false,
+    recursive: false,
+    help: false,
+    paths: [],
+    typescript: null,
+  }
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
     if (argument === '--write') options.write = true
     else if (argument === '--check') options.check = true
+    else if (argument === '--fill-from-comments') options.fillFromComments = true
     else if (argument === '--recursive') options.recursive = true
     else if (argument === '--help' || argument === '-h') options.help = true
     else if (argument === '--typescript' || argument.startsWith('--typescript=')) {
@@ -80,6 +94,7 @@ function parseArgs(argv) {
   }
   if (options.help) return options
   if (options.write && options.check) throw new Error('--write and --check are mutually exclusive')
+  if (options.fillFromComments && !options.write) throw new Error('--fill-from-comments requires --write')
   if (!options.write && !options.check) throw new Error('choose --write or --check')
   if (options.paths.length === 0) throw new Error('missing folder path')
   return options
@@ -164,8 +179,9 @@ function processFolder(folder, explicit, options, getTypeScript) {
   const parsedFiles = []
   const scriptFiles = sourceFiles.filter((file) => path.extname(file.name).toLowerCase() !== '.py')
   const pythonFiles = sourceFiles.filter((file) => path.extname(file.name).toLowerCase() === '.py')
+  let typescript = null
   if (scriptFiles.length > 0) {
-    const typescript = getTypeScript()
+    typescript = getTypeScript()
     for (const file of scriptFiles) {
       let functions
       try {
@@ -189,6 +205,10 @@ function processFolder(folder, explicit, options, getTypeScript) {
   parsedFiles.sort((left, right) => left.name.localeCompare(right.name))
 
   const previous = readDescriptions(existing)
+  if (options.fillFromComments && typescript) {
+    const fillError = fillMissingDescriptions(parsedFiles, scriptFiles, previous, typescript)
+    if (fillError) return { error: fillError }
+  }
   let block
   let missing
   if (parsedFiles.length === 0 && meetsIndexThreshold(sourceFiles)) {
@@ -210,6 +230,53 @@ function processFolder(folder, explicit, options, getTypeScript) {
   const changed = next !== existing
   if (options.write && changed) writeFileSync(agentsPath, next, 'utf8')
   return { changed, missing, agentsPath }
+}
+
+function fillMissingDescriptions(parsedFiles, scriptFiles, previous, typescript) {
+  const byName = new Map(scriptFiles.map((file) => [file.name, file]))
+  for (const entry of parsedFiles) {
+    const file = byName.get(entry.name)
+    if (!file) continue
+    const missing = entry.functions.filter(
+      (fn) => !fn.description?.trim() && !hasStoredDescription(previous, entry.name, fn.name),
+    )
+    for (const fn of missing) {
+      if (!fn.harvest?.summary) {
+        console.error(`agents-index: no harvestable comment for ${entry.name}:${fn.name}`)
+      }
+    }
+    const candidates = missing
+      .filter((fn) => fn.harvest?.summary && Number.isInteger(fn.harvest.insertLine))
+      .sort((left, right) => right.harvest.insertLine - left.harvest.insertLine)
+    if (candidates.length === 0) continue
+
+    const lines = file.text.split('\n')
+    const crlf = file.text.includes('\r\n')
+    for (const fn of candidates) {
+      const at = fn.harvest.insertLine - 1
+      if (at < 0 || at > lines.length) continue
+      const indent = lines[at]?.match(/^\s*/)?.[0] ?? ''
+      lines.splice(at, 0, `${indent}/** ${oneLineSummary(fn.harvest.summary)} */${crlf ? '\r' : ''}`)
+    }
+    const nextText = lines.join('\n')
+    writeFileSync(file.fullPath, nextText, 'utf8')
+    file.text = nextText
+    try {
+      entry.functions = parseSource(file.fullPath, nextText, typescript)
+    } catch (error) {
+      return `${display(file.fullPath)}: ${error.message}`
+    }
+  }
+  return null
+}
+
+function hasStoredDescription(previous, fileName, functionName) {
+  const value = previous.get(`${fileName}\u0000${functionName}`)?.trim()
+  return Boolean(value) && !value.startsWith('TODO:')
+}
+
+function oneLineSummary(summary) {
+  return String(summary).replace(/\s+/g, ' ').replace(/\*\//g, '* /').trim()
 }
 
 function readSourceFiles(folder) {
