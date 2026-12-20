@@ -61,6 +61,13 @@ and folder indexes without executing project code. Its reference is
 `skills/coding-standards/references/python.md`, with the CLI rules in
 `references/python-audit.md`.
 
+`coding-standards` ships the JSDoc-to-TypeScript converter at
+`skills/coding-standards/scripts/jsdoc-to-ts.mjs`. During a JavaScript to
+TypeScript port it rewrites the mechanical subset of JSDoc `@param` and
+`@returns` types as TypeScript annotations and reports the rest as a
+punch list to fix against the project's type modules. The workflow is in
+`skills/coding-standards/references/typescript-javascript.md`.
+
 `dsh-plugin-standards` ships five helpers for plugin work:
 `scripts/check-plugin.mjs` runs the compliance suite in one command (the
 static audit, form schema parity, client bundle freshness and TypeScript

@@ -75,6 +75,12 @@ In a JavaScript-only project:
 For a DSH plugin, `dsh-plugin-standards` covers the TypeScript build path,
 committed `dist/`, lockfile hygiene and CI in its build and CI reference.
 
+When a JavaScript module being ported already carries JSDoc
+`@param`/`@returns` types, run `scripts/jsdoc-to-ts.mjs` over it first and
+then fix the punch list it prints against the project's type modules. The
+workflow and its limits are in
+[references/typescript-javascript.md](references/typescript-javascript.md).
+
 ### Python
 
 Write new Python in `.py` modules named in `snake_case` and follow the PEP 8

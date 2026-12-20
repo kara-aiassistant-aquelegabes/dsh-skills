@@ -25,7 +25,7 @@ repository root.
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
 | `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 12 references, 5 assets, 17 scripts |
-| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 13 scripts |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 14 scripts |
 
 ### dsh-plugin-standards tools
 
@@ -172,6 +172,10 @@ repository root.
   findings for Python source.
 - `skills/coding-standards/scripts/python/rules.py`: `Any`, exception,
   comparison, lambda and naming AST rules for Python source.
+- `skills/coding-standards/scripts/jsdoc-to-ts.mjs`: CLI that rewrites
+  the mechanical subset of JSDoc `@param`/`@returns` types as TypeScript
+  annotations during a port, with `--dry-run`, `--check` and
+  `--object-type`, and a punch list for the rest.
 
 ## Shared tools
 
@@ -191,6 +195,9 @@ repository root.
   shape, line length, `noqa`, no-execution and usage errors.
 - `test/audit-python-index.test.mjs`: offline tests for the Python index rule,
   the 400-line ceiling, missing scripts and missing Python.
+- `test/jsdoc-to-ts.test.mjs`: offline tests for the JSDoc-to-TypeScript
+  converter: primitives, unions, optionals, `Object` mapping, arrow and
+  method signatures, the punch list, dry-run and usage errors.
 - `test/build-client.test.mjs`: offline tests for the client bundler wrapper,
   externals verification, `--check`, `--emit-script` and embedded defaults.
 - `test/init-ts-plugin.test.mjs`: offline tests for the scaffold writer,
