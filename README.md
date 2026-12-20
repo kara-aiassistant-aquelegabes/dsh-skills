@@ -68,7 +68,7 @@ TypeScript port it rewrites the mechanical subset of JSDoc `@param` and
 punch list to fix against the project's type modules. The workflow is in
 `skills/coding-standards/references/typescript-javascript.md`.
 
-`dsh-plugin-standards` ships five helpers for plugin work:
+`dsh-plugin-standards` ships six helpers for plugin work:
 `scripts/check-plugin.mjs` runs the compliance suite in one command (the
 static audit, form schema parity, client bundle freshness and TypeScript
 scaffold check, with required checks that cannot run reported as problems);
@@ -77,7 +77,9 @@ registration, checks it with `--check` and emits a vendored copy with embedded
 defaults; `scripts/init-ts-plugin.mjs` writes or checks the TypeScript plugin
 scaffold, including the vendored build script, tsconfig files, CI workflow,
 merged `package.json` fields and a starter client bundle test pair emitted
-only when absent; `scripts/check-form-schema.mjs` compares the
+only when absent; `scripts/migrate-layout.mjs` moves an existing JavaScript
+plugin into that layout (`git mv`, specifier rewrites, a hand-fix checklist)
+and then delegates the scaffold write; `scripts/check-form-schema.mjs` compares the
 client form metadata with the Host `Config` schema and the four locale
 dictionaries; and `scripts/audit-plugin.mjs` runs the mechanical compliance
 checks of both skills in one pass, including git dist freshness and lockfile

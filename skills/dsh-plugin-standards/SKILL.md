@@ -95,6 +95,12 @@ say in the summary that the baseline skill was not installed.
   --write` and keeps the scaffold current with `--check`: the four tsconfig
   files, the vendored `scripts/build-client.mjs` with embedded defaults, the CI
   workflow and the canonical `package.json` fields.
+- Porting an existing JavaScript plugin moves with
+  `scripts/migrate-layout.mjs <plugin-dir> --dry-run|--write` (`lib/` to
+  `src/`, `client/src/` to `src/client/entry.ts`, sources and tests to `.ts`,
+  root `client.js` removed, test imports repointed to `../dist/`), then
+  delegates the scaffold write; the printed checklist items (source-text
+  tests, old-path literals, directory scans by name) stay a hand fix.
 - A plugin client with TypeScript or imports ships one wrapped CommonJS bundle
   produced by `scripts/build-client.mjs`; `react` and
   `@deepseek-ai/dsh-client-ui-primitives/client` stay external and `--check`
