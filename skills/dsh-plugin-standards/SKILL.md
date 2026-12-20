@@ -104,11 +104,16 @@ say in the summary that the baseline skill was not installed.
 - Browser client tests copy `assets/client-test-harness.ts` into
   `test/client-harness.ts` and drive the built bundle through `loadClient`,
   `applyClient` and `renderComponent`.
-- When a settings form exports `FIELDS`, every path is a volatile field of the
-  Host `Config` schema, numeric bounds and `step` and boolean defaults match
-  the schema, `hintKey` and `section` keys resolve, and
-  `scripts/check-form-schema.mjs` passes with `en`, `pt`, `es` and `zh`
-  dictionaries.
+- A settings page client always exports `FIELDS` covering every volatile
+  `Config` path, including a custom block that saves through its own route:
+  fields the block renders itself carry `hidden: true`, a tabbed page also
+  exports `TABS`, and every label key exists in `en`, `pt`, `es` and `zh`.
+  Every path is a volatile field of the Host `Config` schema, numeric bounds
+  and `step` and boolean defaults match the schema, and `hintKey` and
+  `section` keys resolve, so `scripts/check-form-schema.mjs` passes with all
+  four dictionaries. A volatile path with no `FIELDS` entry fails as
+  `volatile-unexposed`; a required form-schema check that cannot run fails as
+  `required-check-skipped`.
 - The Host half declares a minimal `PluginContext` for `apply(ctx, rawConfig)`,
   reads optional services through one typed `ctx.get<T>(name)` accessor with a
   nullish check and local structural interfaces, waits for late services with
@@ -214,9 +219,11 @@ candidates.
 - Confirm the built client bundle is current (`scripts/build-client.mjs
   --check`), `scripts/init-ts-plugin.mjs <plugin-dir> --check` passes when the
   plugin carries the scaffold, and `scripts/check-form-schema.mjs` passes when
-  the form exports `FIELDS`. `scripts/check-plugin.mjs` runs all three
-  together with the static audit, including `dist-freshness` and
-  `lockfile-links`; use the focused scripts for a single check.
+  the plugin declares or ships a client. That check is required for any such
+  plugin, custom settings blocks included; it is not conditional on exporting
+  `FIELDS`. `scripts/check-plugin.mjs` runs all three together with the static
+  audit, including `dist-freshness` and `lockfile-links`; use the focused
+  scripts for a single check.
 - Confirm `scripts/check-plugin.mjs` reports no problems, or explain any
   remaining warnings. Untracked or ignored `dist/` files are problems when
   `package.json` references `dist`; a `package-lock.json` local link is also a
