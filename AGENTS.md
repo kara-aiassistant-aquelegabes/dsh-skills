@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 12 references, 5 assets, 17 scripts |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 12 references, 5 assets, 18 scripts |
 | `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 14 scripts |
 
 ### dsh-plugin-standards tools
@@ -65,6 +65,12 @@ repository root.
 - `skills/dsh-plugin-standards/scripts/scaffold/templates.mjs`: canonical
   tsconfig, workflow and `package.json` merge and validation templates used by
   the scaffold.
+- `skills/dsh-plugin-standards/scripts/migrate-layout.mjs`: CLI that moves a
+  JavaScript plugin into the TypeScript layout (`lib/` to `src/`,
+  `client/src/` to `src/client/entry.ts`, sources and tests to `.ts`, root
+  `client.js` removed, test imports repointed to `../dist/`) with `--dry-run`
+  or `--write` (git-clean guard, `git mv`, specifier rewrites, a hand-fix
+  checklist), then delegates `init-ts-plugin.mjs --write`.
 - `skills/dsh-plugin-standards/scripts/check-form-schema.mjs`: CLI that checks
   client form metadata against the Host `Config` schema and the four locale
   dictionaries.
@@ -218,6 +224,9 @@ repository root.
 - `test/check-plugin-scaffold.test.mjs`: offline integration test for a
   scaffolded TypeScript client plugin through all four compliance checks and
   a broken `pretest` script.
+- `test/migrate-layout.test.mjs`: offline tests for the layout migration
+  codemod: dry-run immutability and checklist, git-mv write with scaffold
+  delegation, idempotent second write, dirty-tree and usage exits.
 - `npm test`: runs the validator and the tests.
 
 Run `npm install` once, then `npm test` before every commit or pull request.

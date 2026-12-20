@@ -270,6 +270,38 @@ node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --write
 node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --check
 ```
 
+### Migrating an existing JavaScript plugin
+
+`scripts/migrate-layout.mjs` moves a living JavaScript plugin into the
+layout above, then delegates to `init-ts-plugin.mjs --write` in-process, so
+the package prune and starter client test pair come from the scaffold:
+
+```sh
+node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --dry-run
+node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
+```
+
+- `--dry-run` prints the plan and touches nothing. `--write` requires the
+  plugin directory to be inside a git repository with a clean worktree for
+  that directory when moves are pending, and exits `2` otherwise, before
+  anything moves. A second `--write` on a migrated tree is a no-op success.
+- Moves use `git mv`: `lib/` to `src/`, `client/src/` to `src/client/` with
+  `index.*` renamed to `entry.ts`, every `.js`/`.mjs` source under those
+  trees and every file under `test/` to `.ts`, and the root `client.js`
+  removed with `git rm` (the build regenerates it as `dist/client.js`).
+- Only relative specifiers in import, export-from and dynamic import
+  positions are rewritten. Tests importing `lib/` now import `../dist/*.js`;
+  internal Host specifiers gain or keep `.js` (NodeNext); client-internal
+  specifiers stay minimal (bundled, extensionless is fine), so a test that
+  imports a client module directly may still need a `.js` specifier by hand.
+- Both modes end with a checklist automation cannot safely rewrite: fix
+  source-text tests that read old paths or scan `lib/` by name, string
+  literals naming `lib/` or `client.js` in sources and scripts, and scripts
+  that scan directories by name. Then run the build and tests, remove any
+  package script the scaffold warned about, and annotate types (the
+  `coding-standards` JSDoc-to-TypeScript converter covers the mechanical
+  subset).
+
 - `--write` writes the four tsconfig files, `.github/workflows/test.yml` and
   `scripts/build-client.mjs`. The vendored build script is rendered by
   `build-client.mjs` with embedded `entry`, `out` and package `id` defaults;
