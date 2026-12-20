@@ -862,7 +862,9 @@ for (const dispose of disposers) dispose();
   specifiers allowed by `tsconfig.test.json`; see
   [build-and-ci.md](build-and-ci.md). The Host self-test imports the built
   `../dist/index.js`, so `pretest` builds `dist/` first; a type-only import in
-  a test can point at `src/` types.
+  a test can point at `src/` types. `.ts` specifiers are for type-only and
+  test-file imports only; runtime imports use the built `../dist/*.js` (see
+  [the Node 24 section of build-and-ci.md](build-and-ci.md#node-24-type-stripping-for-tests)).
 
 ## Related references
 
