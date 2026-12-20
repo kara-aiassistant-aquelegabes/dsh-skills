@@ -11,7 +11,9 @@ import {
   findConfigModules,
   findConfigReaders,
   findSettingsSlots,
+  hasSchemaShapedConfig,
   importsPrimitives,
+  isCanonicalConfigModule,
   isClientSource,
 } from './files.mjs';
 import { scanRawControls, stripCommentsOnly } from './text.mjs';
@@ -164,7 +166,13 @@ export function checkClientControls(context) {
 }
 
 /**
- * Check config.json has one loader and config.ts/config.js exports Config.
+ * Check config.json has one loader and the Host Config schema is exported.
+ *
+ * A `config.*` module exporting `Config` is fine at any depth. Without that
+ * export, only a canonical module (plugin root or `src/config.*`) or a
+ * nested module declaring a schemastery-shaped schema under another name is
+ * reported; a nested feature store module stays silent. A registered
+ * settings slot with no module exporting `Config` anywhere is reported.
  *
  * @param {object} context
  * @returns {void}
@@ -194,7 +202,8 @@ export function checkConfigSplit(context) {
   }
   const modules = findConfigModules(sourceFiles);
   for (const file of modules) {
-    if (!exportsConfigNamed(file.text)) {
+    if (exportsConfigNamed(file.text)) continue;
+    if (isCanonicalConfigModule(file.relative) || hasSchemaShapedConfig(file.text)) {
       addProblem(
         'config-split',
         file.relative,
@@ -204,7 +213,8 @@ export function checkConfigSplit(context) {
     }
   }
   const slots = findSettingsSlots(sourceFiles);
-  if (slots.length > 0 && modules.length === 0) {
+  const anyConfig = modules.some((file) => exportsConfigNamed(file.text));
+  if (slots.length > 0 && !anyConfig) {
     addProblem(
       'config-split',
       slots[0].file,
