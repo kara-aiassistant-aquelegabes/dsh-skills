@@ -35,7 +35,8 @@ Options:
   --package <id>          Package id when package.json has no name
   --entry <path>          Client entry embedded in the build script (default ${DEFAULT_ENTRY})
   --out <path>            Client bundle path embedded in the build script (default ${DEFAULT_OUT})
-  --json                  Print {ok, problems} for --check as JSON
+  --json                  Print results as JSON: {ok, problems} for --check,
+                          {ok, packageId, written, pruned, warnings} for --write
   --help                  Show this message
 
 Problem lines use: file: rule message
@@ -145,8 +146,13 @@ export function scaffoldFiles({ id, entry, out }) {
 /**
  * Write the scaffold files and merged package.json into a plugin directory.
  *
+ * Known-stale package.json entries are reported alongside the written files:
+ * `pruned` lists `files` entries dropped by the merge, `warnings` lists
+ * non-canonical scripts left in place that reference a missing
+ * `scripts/*.mjs` target or a `*.test.mjs` glob.
+ *
  * @param {{pluginDir: string, packageId: string, entry: string, out: string}} options
- * @returns {{packageId: string, written: string[]}}
+ * @returns {{packageId: string, written: string[], pruned: Array<object>, warnings: Array<object>}}
  */
 export function writeScaffold(options) {
   const packagePath = path.join(options.pluginDir, 'package.json');
@@ -167,9 +173,19 @@ export function writeScaffold(options) {
     mkdirSync(path.dirname(target), { recursive: true });
     writeFileSync(target, file.content, 'utf8');
   }
-  const merged = mergePackage(current, { id });
+  const stale = [];
+  const merged = mergePackage(current, {
+    id,
+    staleCollector: stale,
+    scriptTargetExists: (relative) => existsSync(path.join(options.pluginDir, relative)),
+  });
   writeFileSync(packagePath, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
-  return { packageId: id, written: [...files.map((file) => file.path), 'package.json'] };
+  return {
+    packageId: id,
+    written: [...files.map((file) => file.path), 'package.json'],
+    pruned: stale.filter((entry) => entry.action === 'pruned'),
+    warnings: stale.filter((entry) => entry.action === 'warned'),
+  };
 }
 
 /**
@@ -230,7 +246,13 @@ export function checkScaffold(options) {
       });
     }
   }
-  if (current !== undefined) problems.push(...validatePackage(current));
+  if (current !== undefined) {
+    problems.push(
+      ...validatePackage(current, {
+        scriptTargetExists: (relative) => existsSync(path.join(options.pluginDir, relative)),
+      }),
+    );
+  }
   return { ok: problems.length === 0, problems };
 }
 
@@ -254,10 +276,26 @@ export function main(argv = process.argv.slice(2)) {
       const result = writeScaffold(options);
       if (options.json) {
         process.stdout.write(
-          `${JSON.stringify({ ok: true, packageId: result.packageId, written: result.written }, null, 2)}\n`,
+          `${JSON.stringify(
+            {
+              ok: true,
+              packageId: result.packageId,
+              written: result.written,
+              pruned: result.pruned,
+              warnings: result.warnings,
+            },
+            null,
+            2,
+          )}\n`,
         );
       } else {
         process.stdout.write(`scaffold: wrote ${result.written.length} files for ${result.packageId}\n`);
+        for (const entry of result.pruned) {
+          process.stdout.write(`scaffold: pruned package.json ${entry.field} entry "${entry.entry}": ${entry.reason}\n`);
+        }
+        for (const entry of result.warnings) {
+          process.stdout.write(`scaffold: warning package.json ${entry.field} "${entry.entry}": ${entry.reason}\n`);
+        }
       }
       return 0;
     }
