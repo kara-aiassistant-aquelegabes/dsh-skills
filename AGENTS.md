@@ -144,9 +144,11 @@ repository root.
   what changed from the upstream skill.
 - `skills/coding-standards/scripts/agents-index.mjs`: CLI that generates and
   checks per-folder `AGENTS.md` indexes from JavaScript, TypeScript and
-  Python files.
+  Python files; with `--write --fill-from-comments` it also inserts harvested
+  one-line summaries for JavaScript and TypeScript functions missing one.
 - `skills/coding-standards/scripts/agents-index/parse.mjs`: AST extraction of
-  functions, line ranges, parameters and comment descriptions.
+  functions, line ranges, parameters and comment descriptions, plus harvest
+  candidates from `@returns` text and detached comments.
 - `skills/coding-standards/scripts/agents-index/markdown.mjs`: table
   rendering, escaping, description reuse and managed-block updates.
 - `skills/coding-standards/scripts/agents-index/threshold.mjs`: shared source
