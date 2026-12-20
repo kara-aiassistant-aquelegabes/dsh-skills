@@ -36,10 +36,20 @@ export const Config = Schema.object({
   validate length, and on a union they are inert metadata: do not add them to
   string or union nodes, or copy them into the field descriptor, just to
   satisfy parity.
+- `step` is also resolve-time validation, not only form metadata: schemastery
+  rejects a value that is not a multiple of the step when the config resolves.
+  Declare it deliberately, preferring a permissive step (1 for integer counts
+  and millisecond timeouts) where the value space is continuous. Audit live
+  profile values for off-step entries before tightening an existing schema;
+  tightening belongs in the changelog, since it can reject previously valid
+  hand-edited configs.
 
 ### Client metadata
 
-The client module (built bundle or imported metadata module) exports:
+The client module (built bundle or imported metadata module) exports. A
+custom block that renders its own controls and saves through its own route
+is not exempt: it exports `FIELDS` with `hidden: true` for the fields it
+renders, plus `TABS` when the page tabs:
 
 - `FIELDS` or `helpers.FIELDS`: array of field descriptors:
 
@@ -95,7 +105,8 @@ key set.
   `numeric: true`, makes it numeric. Numeric fields match the schema `min`,
   `max` and `step`; a missing schema step is reported. `boolean`, `model`,
   `text`, `area` and `select` fields, and fields on string or union nodes, are
-  never checked for bounds.
+  never checked for bounds. A schema `step` also rejects off-step values at
+  resolve time, so declare it permissively (see the `step` note above).
 - Every boolean field has `defaultValue === meta.default`.
 - Every `SECTIONS` entry has a non-empty string `key` and `labelKey`.
 - Every non-null `field.section` is a non-empty string declared in `SECTIONS`;
@@ -135,6 +146,9 @@ entry that matches the field:
   next mount. Removing `.volatile()` trades live application for a remount that
   drops live state such as a channel socket; see
   [settings-pages.md](settings-pages.md#persistence).
+- Inventory before writing descriptors: count `.volatile()` occurrences in
+  the schema module. Every volatile path needs a descriptor and a label key
+  in `en`, `pt`, `es` and `zh`.
 
 ## Commands
 
