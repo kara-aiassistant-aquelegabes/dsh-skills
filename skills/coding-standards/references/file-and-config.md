@@ -105,7 +105,9 @@ In DSH plugins this pattern is supported and already used: plugins export the
 `Config` schema from their `config.ts` or `config.js` module, the Host settings
 service renders those fields and supplies the values, and volatile fields
 apply without remounting the plugin. `dsh-plugin-standards` owns the settings
-page and volatile-field rules. A DSH plugin config module looks like this:
+page and volatile-field rules. A nested feature `config.*` module that stores
+that feature's own settings file is not the Host schema candidate and does
+not need to export `Config`. A DSH plugin config module looks like this:
 
 ```typescript
 // config.ts
