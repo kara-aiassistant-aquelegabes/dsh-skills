@@ -75,6 +75,12 @@ In a JavaScript-only project:
 For a DSH plugin, `dsh-plugin-standards` covers the TypeScript build path,
 committed `dist/`, lockfile hygiene and CI in its build and CI reference.
 
+When a JavaScript module being ported already carries JSDoc
+`@param`/`@returns` types, run `scripts/jsdoc-to-ts.mjs` over it first and
+then fix the punch list it prints against the project's type modules. The
+workflow and its limits are in
+[references/typescript-javascript.md](references/typescript-javascript.md).
+
 ### Python
 
 Write new Python in `.py` modules named in `snake_case` and follow the PEP 8
@@ -167,8 +173,12 @@ The script scans JavaScript, TypeScript and Python files, preserves manual
 notes, and keeps descriptions already in the table. A Python description
 comes from the function docstring, then a leading `#` comment. When it reports
 a missing description, add a leading summary comment or edit the description
-in `AGENTS.md` and run it again. Format, flags and limitations:
-[references/agents-index.md](references/agents-index.md).
+in `AGENTS.md` and run it again. With `--write`, `--fill-from-comments`
+harvests that first draft for JavaScript and TypeScript functions from
+`@returns` text or a detached comment above the declaration, inserts it as a
+one-line summary in the source, and lists what it cannot derive; it is a
+usage error with `--check`, and Python files are not rewritten. Format, flags
+and limitations: [references/agents-index.md](references/agents-index.md).
 
 ## Working with non-compliant code
 

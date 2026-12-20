@@ -257,6 +257,101 @@ test('usage and environment errors use exit code 2 and --help prints usage', () 
   assert.match(help.stdout, /Exit codes: 0 clean/u);
 });
 
+test('write prunes stale files entries and names them in text and JSON output', () => {
+  const pkg = basePackage();
+  pkg.files = ['lib', 'client.js', 'README.md', 'assets'];
+  const root = fixture(pkg);
+  const result = run(root, ['--write', '--json']);
+  assert.equal(result.status, 0, result.stderr);
+  const payload = JSON.parse(result.stdout);
+  assert.deepEqual(payload.pruned.map((entry) => entry.entry), ['lib', 'client.js']);
+  for (const entry of payload.pruned) {
+    assert.equal(entry.field, 'files');
+    assert.equal(entry.action, 'pruned');
+    assert.ok(entry.reason.length > 0);
+  }
+  // The preserved valid test script (with a .mjs test) stays unmentioned.
+  assert.deepEqual(payload.warnings, []);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).files, [
+    'dist', 'README.md', 'assets',
+  ]);
+
+  const textRoot = fixture({ ...basePackage(), files: ['lib', 'client.js', 'README.md', 'assets'] });
+  const text = run(textRoot, ['--write']);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /pruned package\.json files entry "lib"/u);
+  assert.match(text.stdout, /pruned package\.json files entry "client\.js"/u);
+  // Unknown entries stay untouched and unmentioned.
+  assert.doesNotMatch(text.stdout, /assets|README|scripts\.test/u);
+});
+
+test('write warns about missing script targets and .test.mjs globs but preserves those scripts', () => {
+  const pkg = basePackage();
+  pkg.scripts.check = 'node scripts/check.mjs';
+  pkg.scripts['test:coverage'] = 'node --test test/*.test.mjs';
+  const root = fixture(pkg);
+  const result = run(root, ['--write', '--json']);
+  assert.equal(result.status, 0, result.stderr);
+  const payload = JSON.parse(result.stdout);
+  const warned = payload.warnings.map((entry) => [entry.field, entry.entry, entry.action]);
+  assert.deepEqual(warned, [
+    ['scripts.check', 'scripts/check.mjs', 'warned'],
+    ['scripts.test:coverage', 'test/*.test.mjs', 'warned'],
+  ]);
+  const written = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(written.scripts.check, 'node scripts/check.mjs');
+  assert.equal(written.scripts['test:coverage'], 'node --test test/*.test.mjs');
+  // Valid scripts.test contract is preserved and never warned about.
+  assert.equal(written.scripts.test, 'npm run typecheck && node --test test/unit.test.mjs');
+  assert.ok(!payload.warnings.some((entry) => entry.field === 'scripts.test'));
+
+  const text = run(fixture(pkg), ['--write']);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /warning package\.json scripts\.check "scripts\/check\.mjs"/u);
+  assert.match(text.stdout, /warning package\.json scripts\.test:coverage "test\/\*\.test\.mjs"/u);
+
+  // When the referenced file exists, the missing-target warning disappears.
+  const present = fixture(pkg);
+  write(present, 'scripts/check.mjs', '// fixture target\n');
+  const presentResult = run(present, ['--write', '--json']);
+  assert.equal(presentResult.status, 0, presentResult.stderr);
+  const presentPayload = JSON.parse(presentResult.stdout);
+  assert.ok(!presentPayload.warnings.some((entry) => entry.entry === 'scripts/check.mjs'));
+  assert.ok(presentPayload.warnings.some((entry) => entry.entry === 'test/*.test.mjs'));
+});
+
+test('second write prunes nothing and leaves package.json byte-identical', () => {
+  const pkg = basePackage();
+  pkg.files = ['lib', 'client.js', 'README.md'];
+  pkg.scripts.check = 'node scripts/check.mjs';
+  const root = fixture(pkg);
+  assert.equal(run(root, ['--write']).status, 0);
+  const before = readFileSync(path.join(root, 'package.json'), 'utf8');
+  const second = run(root, ['--write', '--json']);
+  assert.equal(second.status, 0, second.stderr);
+  assert.deepEqual(JSON.parse(second.stdout).pruned, []);
+  assert.equal(readFileSync(path.join(root, 'package.json'), 'utf8'), before);
+});
+
+test('check fails on a hand-dirtied package.json with known stale entries', () => {
+  const root = fixture();
+  assert.equal(run(root, ['--write']).status, 0);
+  editPackage(root, (pkg) => {
+    pkg.files.push('lib', 'client.js', 'assets');
+    pkg.scripts.check = 'node scripts/check.mjs';
+    pkg.scripts['test:coverage'] = 'node --test test/*.test.mjs';
+  });
+  const problems = problemsOf(run(root, ['--check', '--json']));
+  const files = problems.filter((problem) => problem.rule === 'package-files');
+  assert.ok(files.some((problem) => problem.message.includes('"lib"')), JSON.stringify(files));
+  assert.ok(files.some((problem) => problem.message.includes('"client.js"')), JSON.stringify(files));
+  const scripts = problems.filter((problem) => problem.rule === 'package-scripts');
+  assert.ok(scripts.some((problem) => problem.message.includes('scripts.check')), JSON.stringify(scripts));
+  assert.ok(scripts.some((problem) => problem.message.includes('scripts.test:coverage')), JSON.stringify(scripts));
+  // Unknown files entries are not flagged as stale by the scaffold check.
+  assert.ok(!problems.some((problem) => problem.message.includes('"assets"')));
+});
+
 test('generated build script builds with no flags and checks a tiny entry', () => {
   const root = fixture();
   write(root, 'src/client/entry.ts', [

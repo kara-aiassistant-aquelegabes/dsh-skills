@@ -28,7 +28,9 @@ tsconfig.test.json    test typecheck
   run `npm run build`, and commit the regenerated `dist/` in the same change.
 - Host modules use `.js` in relative imports (`./config.js`) because `NodeNext`
   resolves the emitted files. Client modules are bundled and can omit the
-  extension. Tests import `.ts` modules directly.
+  extension. Tests import compiled output instead: Host tests import
+  `../dist/*.js`, client tests drive `dist/client.js` through the harness, and
+  direct `.ts` imports are for test/harness files and type-only `src/` types.
 - Keep the four tsconfig files at the repository root. Each one has a single
   job so the Host build, the browser bundle, and the tests do not inherit
   settings meant for another target.
@@ -90,8 +92,7 @@ emits nothing (the bundler writes `dist/client.js`):
 }
 ```
 
-`tsconfig.test.json` typechecks the `.ts` tests and allows their `.ts import`
-specifiers:
+`tsconfig.test.json` typechecks the `.ts` tests:
 
 ```json
 {
@@ -105,6 +106,14 @@ specifiers:
 }
 ```
 
+Under NodeNext, a client module a test imports directly must use `.js`
+specifiers for its own relative imports (extensionless `./locales` fails with
+TS2835; `./locales.js` passes). The ambient `src/client/primitives.d.ts` is in
+the client program only, so a test importing client types that import the
+primitives client module fails with TS2307 under the test config alone. Add
+`/// <reference path="../src/client/primitives.d.ts" />` to the test, or include
+the declaration in the test program.
+
 ## Host compile and client bundle
 
 The `build` script runs both paths:
@@ -114,7 +123,7 @@ The `build` script runs both paths:
   "build": "tsc -p tsconfig.build.json && node scripts/build-client.mjs",
   "typecheck": "tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit",
   "pretest": "npm run build",
-  "test": "npm run typecheck && node test/selftest.ts && node --test test/client.test.ts"
+  "test": "npm run typecheck && node --test test/*.test.ts"
 }
 ```
 
@@ -131,26 +140,28 @@ The `build` script runs both paths:
 - `typecheck` covers the client and the tests, which the Host build does not
   include. Run it in `npm test` so a client type error fails the suite even
   though esbuild strips types without checking them.
-- `pretest` runs the build before every `npm test`. Tests therefore never read
-  a stale `dist/`; the Host self-test imports the built `../dist/index.js`.
+- `pretest` builds before every `npm test`, so tests never read stale `dist/`.
 
 ## Node 24 type stripping for tests
 
-Tests stay in TypeScript under `test/` and run without `ts-node`, `tsx`, or a
-separate compile step:
+Tests stay in TypeScript under `test/`, with no `ts-node`, `tsx`, or compile step:
 
 ```sh
-node test/selftest.ts
-node --test test/client.test.ts
+node --test test/*.test.ts
 ```
 
-Node 24 strips erasable type syntax when it loads a `.ts` file. Keep the tests
-inside what stripping supports: `import type` for type-only imports (the base
-config enforces this with `verbatimModuleSyntax`), no runtime `enum`, no
-namespaces that emit code, and no constructor parameter properties. Set
-`"engines": { "node": ">=24" }` and use Node 24 in CI. This is why the test
-script can invoke `.ts` entry points directly and why `tsconfig.test.json`
-sets `allowImportingTsExtensions`.
+Node 24 strips erasable type syntax on load. Stripping is not resolution: it
+maps neither a `.js` specifier back to a `.ts` file nor an extensionless import
+to a file, so both fail with `ERR_MODULE_NOT_FOUND` on direct `.ts` loads.
+Host tests import compiled `../dist/*.js` (`pretest` builds it; a standalone
+`node test/selftest.ts` probe imports `../dist/index.js` the same way) and
+client tests drive `dist/client.js` through the harness. Keep tests within
+what stripping supports: `import type` (`verbatimModuleSyntax` enforces it),
+no runtime `enum`, no emitting namespaces, no constructor parameter properties.
+Set `"engines": { "node": ">=24" }` and use Node 24 in CI.
+`allowImportingTsExtensions` only permits explicit `.ts` specifiers at
+typecheck time in the test program (test/harness files, type-only `src/`
+imports). It is not a general direct-import endorsement.
 
 ## Committed dist versus prepare and allowBuilds
 
@@ -271,7 +282,16 @@ node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --check
   scripts, dependencies, `description`, `version` and exports stay. An existing
   `test` script is preserved when it runs `npm run typecheck` and a test
   runner. Any `@deepseek-ai/*` devDependency must be an exact version;
-  `--write` does not invent versions for those packages.
+  `--write` does not invent versions for those packages. One narrow
+  exception to the merge is named in the `--write` summary (text lines and
+  the `pruned`/`warnings` fields with `--json`): the exact `files` entries
+  `lib` and `client.js` are pruned once `dist` is added, because the new
+  layout supersedes them, and a non-canonical script that references a
+  missing literal `scripts/*.mjs` file or a `*.test.mjs` glob is warned
+  about but left in place for review. Unknown entries stay untouched and
+  unmentioned, and a preserved valid `test` script is not mentioned either.
+  `--check` flags the same known-stale entries under `package-files` and
+  `package-scripts`.
 - `--package <id>` supplies the id when `package.json` is missing or unnamed.
   `--entry`/`--out` change embedded defaults; pass them to `--check` too.
 - `--check` compares the template files and generated `scripts/build-client.mjs`
