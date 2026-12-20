@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.11.0 - 2026-12-20
+
+### Added
+
+- `dsh-plugin-standards/scripts/migrate-layout.mjs` ports a living
+  JavaScript plugin to the TypeScript scaffold layout: `lib/` to `src/`,
+  `client/src/` to `src/client/entry.ts`, sources and tests to `.ts`, root
+  `client.js` removed, test imports repointed to `../dist/`, then delegates
+  to `init-ts-plugin --write`. `--dry-run` prints the plan plus the checklist
+  of items automation cannot safely rewrite; `--write` requires a clean git
+  tree when moves are pending and is idempotent afterwards.
+- `coding-standards/scripts/jsdoc-to-ts.mjs` converts the mechanical subset
+  of JSDoc `@param`/`@returns` types (primitives, arrays, literal unions,
+  optionals; `Object` to `Record<string, unknown>` or `--object-type`) into
+  TypeScript signatures by AST-position edits, with `--dry-run`, `--check`
+  and a punch-list for everything it will not guess.
+- `agents-index.mjs --write --fill-from-comments` harvests one-line function
+  summaries from `@returns` text and detached comment blocks above missing
+  declarations, inserts them above the declaration and lists what it cannot
+  derive; `--check` semantics are unchanged.
+- `init-ts-plugin.mjs --write` emits a starter client test pair
+  (`test/client-harness.ts` byte copy plus `test/client.test.ts`, only when
+  absent) with primitive names detected from the entry's primitives import,
+  and the client test harness slot types now admit `id` alongside `key`.
+- New offline tests cover the migration codemod (dry-run immutability,
+  git-mv write with scaffold delegation, idempotence, dirty-tree refusal),
+  the JSDoc converter, the agents-index harvest, the starter emission and
+  the audit and scaffold fixes below.
+
+### Fixed
+
+- The scaffold merge prunes exact stale `lib`/`client.js` entries from
+  `package.json` `files`, warns by name about scripts referencing missing
+  literal targets or `*.test.mjs` globs (entries preserved, a valid
+  `scripts.test` untouched), reports both in text and `--json` output, and
+  `validatePackage` flags known stale entries so `--check` no longer passes
+  silently.
+- The audit `config-split` rule no longer flags nested feature store modules
+  named `config.*`: only canonical modules and nested schema-shaped modules
+  without a `Config` export are problems, and a nested store no longer masks
+  a missing schema. `source-file-length` now skips the length problem for
+  files with a generated/do-not-edit leading banner and for the literal
+  `EMBEDDED_DEFAULTS.out` of a plugin-local build script.
+- `build-and-ci.md` corrects the Node 24 type-stripping guidance: stripping
+  resolves neither `.js` specifiers nor extensionless imports to `.ts`
+  files, host tests import the compiled `dist/`, client tests drive the
+  bundle, and the `.js`-specifier (TS2835) and ambient declaration triple-slash
+  (TS2307) follow-ons are documented.
+- `SKILL.md` and `settings-pages.md` state the hidden `FIELDS` requirement
+  for custom settings blocks unconditionally (inventory method, `TABS`, all
+  four locales, failure names), and both skills document that schema
+  `.step()` is enforced at resolve time with permissive-step guidance.
+
 ## 0.10.1 - 2026-12-18
 
 ### Fixed

@@ -105,7 +105,9 @@ In DSH plugins this pattern is supported and already used: plugins export the
 `Config` schema from their `config.ts` or `config.js` module, the Host settings
 service renders those fields and supplies the values, and volatile fields
 apply without remounting the plugin. `dsh-plugin-standards` owns the settings
-page and volatile-field rules. A DSH plugin config module looks like this:
+page and volatile-field rules. A nested feature `config.*` module that stores
+that feature's own settings file is not the Host schema candidate and does
+not need to export `Config`. A DSH plugin config module looks like this:
 
 ```typescript
 // config.ts
@@ -120,6 +122,14 @@ export const Config = Schema.object({
     .volatile(),
 })
 ```
+
+On a schemastery number, `.step()` is resolve-time validation (a multiple-of
+check), not just form metadata for rendering a control. Prefer a permissive
+step where the value space is continuous: 1 for integer counts and for
+millisecond timeouts. Before adding or tightening `.step()` on an existing
+schema, audit the live profile values for off-step entries, because a
+tightened step rejects previously valid hand-edited configs at resolve time.
+Tightening an existing schema with a step therefore belongs in the changelog.
 
 A project outside DSH uses the same split with its own schema validator and
 settings layer: code declares and validates the shape, user values come from

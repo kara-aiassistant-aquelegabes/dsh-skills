@@ -175,6 +175,21 @@ route them through the client bundler or turn them into JSX components.
 renders components as plain trees. Copy it into the plugin as
 `test/client-harness.ts` and import it from the client tests.
 
+Scaffolding emits the pair for you: `init-ts-plugin.mjs --write` writes
+`test/client-harness.ts` (a byte copy of the asset) plus a starter
+`test/client.test.ts`, on every run but only when each file is absent, so
+local edits to either file survive a rerun. The starter derives its
+`primitiveNames` from the entry's imports of
+`@deepseek-ai/dsh-client-ui-primitives/client` when the entry exists at
+scaffold time, falling back to the harness defaults with a comment showing
+where to extend the list. It asserts the registration id, the inject list and
+the detected slot registrations, keyed by the option field each slot uses
+(`id` or `key`). Because both files are user-edited after generation,
+`init-ts-plugin.mjs --check` verifies their existence only, never their bytes.
+Plugins that do not adopt the scaffold keep copying the harness by hand. The
+canonical scaffold test script runs `test/*.test.ts`; a preserved custom
+`scripts.test` may not run the starter until its glob matches it.
+
 The contract it checks is the registration above. The bundle calls
 `window.__ModuleLoader__.load({ id, factory(require) })`; `factory(require)`
 returns the module exports with `apply(ctx)`, and `require` answers only the

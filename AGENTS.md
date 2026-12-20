@@ -24,8 +24,8 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 12 references, 5 assets, 17 scripts |
-| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 13 scripts |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 12 references, 5 assets, 18 scripts |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 14 scripts |
 
 ### dsh-plugin-standards tools
 
@@ -59,10 +59,18 @@ repository root.
   copy with embedded defaults through `--emit-script`.
 - `skills/dsh-plugin-standards/scripts/init-ts-plugin.mjs`: CLI that writes or
   checks the TypeScript plugin scaffold: four tsconfigs, generated vendored
-  client bundler, CI workflow and merged `package.json` fields.
+  client bundler, CI workflow, merged `package.json` fields and the starter
+  client test pair (`test/client-harness.ts` plus `test/client.test.ts`,
+  emitted only when absent).
 - `skills/dsh-plugin-standards/scripts/scaffold/templates.mjs`: canonical
   tsconfig, workflow and `package.json` merge and validation templates used by
   the scaffold.
+- `skills/dsh-plugin-standards/scripts/migrate-layout.mjs`: CLI that moves a
+  JavaScript plugin into the TypeScript layout (`lib/` to `src/`,
+  `client/src/` to `src/client/entry.ts`, sources and tests to `.ts`, root
+  `client.js` removed, test imports repointed to `../dist/`) with `--dry-run`
+  or `--write` (git-clean guard, `git mv`, specifier rewrites, a hand-fix
+  checklist), then delegates `init-ts-plugin.mjs --write`.
 - `skills/dsh-plugin-standards/scripts/check-form-schema.mjs`: CLI that checks
   client form metadata against the Host `Config` schema and the four locale
   dictionaries.
@@ -144,9 +152,11 @@ repository root.
   what changed from the upstream skill.
 - `skills/coding-standards/scripts/agents-index.mjs`: CLI that generates and
   checks per-folder `AGENTS.md` indexes from JavaScript, TypeScript and
-  Python files.
+  Python files; with `--write --fill-from-comments` it also inserts harvested
+  one-line summaries for JavaScript and TypeScript functions missing one.
 - `skills/coding-standards/scripts/agents-index/parse.mjs`: AST extraction of
-  functions, line ranges, parameters and comment descriptions.
+  functions, line ranges, parameters and comment descriptions, plus harvest
+  candidates from `@returns` text and detached comments.
 - `skills/coding-standards/scripts/agents-index/markdown.mjs`: table
   rendering, escaping, description reuse and managed-block updates.
 - `skills/coding-standards/scripts/agents-index/threshold.mjs`: shared source
@@ -170,6 +180,10 @@ repository root.
   findings for Python source.
 - `skills/coding-standards/scripts/python/rules.py`: `Any`, exception,
   comparison, lambda and naming AST rules for Python source.
+- `skills/coding-standards/scripts/jsdoc-to-ts.mjs`: CLI that rewrites
+  the mechanical subset of JSDoc `@param`/`@returns` types as TypeScript
+  annotations during a port, with `--dry-run`, `--check` and
+  `--object-type`, and a punch list for the rest.
 
 ## Shared tools
 
@@ -189,6 +203,9 @@ repository root.
   shape, line length, `noqa`, no-execution and usage errors.
 - `test/audit-python-index.test.mjs`: offline tests for the Python index rule,
   the 400-line ceiling, missing scripts and missing Python.
+- `test/jsdoc-to-ts.test.mjs`: offline tests for the JSDoc-to-TypeScript
+  converter: primitives, unions, optionals, `Object` mapping, arrow and
+  method signatures, the punch list, dry-run and usage errors.
 - `test/build-client.test.mjs`: offline tests for the client bundler wrapper,
   externals verification, `--check`, `--emit-script` and embedded defaults.
 - `test/init-ts-plugin.test.mjs`: offline tests for the scaffold writer,
@@ -207,6 +224,9 @@ repository root.
 - `test/check-plugin-scaffold.test.mjs`: offline integration test for a
   scaffolded TypeScript client plugin through all four compliance checks and
   a broken `pretest` script.
+- `test/migrate-layout.test.mjs`: offline tests for the layout migration
+  codemod: dry-run immutability and checklist, git-mv write with scaffold
+  delegation, idempotent second write, dirty-tree and usage exits.
 - `npm test`: runs the validator and the tests.
 
 Run `npm install` once, then `npm test` before every commit or pull request.

@@ -49,7 +49,10 @@ is not installed, it continues with the UI rules and says so.
 package resolvable from the target project or the skill checkout; running
 `npm install` in the clone provides it. The generator indexes JavaScript,
 TypeScript and Python files; Python folders use Python 3.10 or newer and do
-not need TypeScript.
+not need TypeScript. With `--write --fill-from-comments`, it harvests a
+missing JavaScript or TypeScript description from `@returns` text or a
+detached comment above the function and inserts it as a one-line summary in
+the source; Python files are not rewritten.
 
 `coding-standards` ships the Python audit at
 `skills/coding-standards/scripts/audit-python.mjs`. It checks the PEP 8
@@ -58,15 +61,25 @@ and folder indexes without executing project code. Its reference is
 `skills/coding-standards/references/python.md`, with the CLI rules in
 `references/python-audit.md`.
 
-`dsh-plugin-standards` ships five helpers for plugin work:
+`coding-standards` ships the JSDoc-to-TypeScript converter at
+`skills/coding-standards/scripts/jsdoc-to-ts.mjs`. During a JavaScript to
+TypeScript port it rewrites the mechanical subset of JSDoc `@param` and
+`@returns` types as TypeScript annotations and reports the rest as a
+punch list to fix against the project's type modules. The workflow is in
+`skills/coding-standards/references/typescript-javascript.md`.
+
+`dsh-plugin-standards` ships six helpers for plugin work:
 `scripts/check-plugin.mjs` runs the compliance suite in one command (the
 static audit, form schema parity, client bundle freshness and TypeScript
 scaffold check, with required checks that cannot run reported as problems);
 `scripts/build-client.mjs` wraps an esbuild client bundle in the lazy-CJS
 registration, checks it with `--check` and emits a vendored copy with embedded
 defaults; `scripts/init-ts-plugin.mjs` writes or checks the TypeScript plugin
-scaffold, including the vendored build script, tsconfig files, CI workflow and
-merged `package.json` fields; `scripts/check-form-schema.mjs` compares the
+scaffold, including the vendored build script, tsconfig files, CI workflow,
+merged `package.json` fields and a starter client bundle test pair emitted
+only when absent; `scripts/migrate-layout.mjs` moves an existing JavaScript
+plugin into that layout (`git mv`, specifier rewrites, a hand-fix checklist)
+and then delegates the scaffold write; `scripts/check-form-schema.mjs` compares the
 client form metadata with the Host `Config` schema and the four locale
 dictionaries; and `scripts/audit-plugin.mjs` runs the mechanical compliance
 checks of both skills in one pass, including git dist freshness and lockfile

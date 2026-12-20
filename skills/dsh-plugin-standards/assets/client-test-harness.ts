@@ -56,8 +56,13 @@ export interface ClientRegistration { id: string; factory: (require: (specifier:
 /** Exports returned by the client module factory. */
 export interface ClientModule { inject?: string[]; apply: (ctx: ClientContextStub) => void; helpers?: Record<string, unknown>; }
 
+/** Options accepted by slots.register; a slot keys its page by id or by key. */
+export interface SlotRegistrationOptions {
+  name: string; key?: string; id?: string; locale: string; [option: string]: unknown;
+}
+
 /** Slot registration captured from applying the client. */
-export interface SlotRegistration { options: { name: string; key: string; locale: string }; component: ClientComponent; }
+export interface SlotRegistration { options: SlotRegistrationOptions; component: ClientComponent; }
 
 /** One locale dictionary registration captured from applying the client. */
 export interface RegisteredDictionaries { ns: string; dicts: Record<string, Record<string, string>>; }
@@ -71,7 +76,7 @@ export interface ClientContextStub {
   };
   slots: {
     inject: (name: string, callback: () => unknown) => unknown;
-    register: (options: { name: string; key: string; locale: string }, component: ClientComponent) => () => void;
+    register: (options: SlotRegistrationOptions, component: ClientComponent) => () => void;
   };
 }
 

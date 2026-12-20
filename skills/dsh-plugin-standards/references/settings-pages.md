@@ -105,6 +105,25 @@ tabpanel, `findAll` walks the rendered node tree, and `dictValue` resolves a
 dictionary key. Keep those helpers in the plugin's client harness, not in the
 test body.
 
+## Custom blocks still export `FIELDS`
+
+A custom settings block is not exempt from form metadata. A settings page
+whose block renders its own controls and saves through its own route must
+still export `FIELDS` covering every volatile `Config` path. Fields the block
+renders itself carry `hidden: true` so they stay in the form change set and
+under the schema, bounds and label checks; a page that tabs also exports
+`TABS`. Every descriptor needs its label key in all four dictionaries (`en`,
+`pt`, `es`, `zh`).
+
+Inventory the schema module before writing descriptors: count `.volatile()`
+occurrences in the schema module. Every volatile path needs a descriptor and
+a label key in the four locales. A volatile path with no entry fails
+`scripts/check-form-schema.mjs` as `volatile-unexposed`; when the check is
+required but cannot run on the unbuilt plugin, the suite reports
+`required-check-skipped`. Both failures mean the export is missing, not
+optional. See [form-schema.md](form-schema.md#fields-that-are-not-page-controls)
+for the per-field case list.
+
 ## Fields
 
 | Setting shape | Required control | Local source |

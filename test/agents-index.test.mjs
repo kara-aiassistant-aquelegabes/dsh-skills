@@ -394,5 +394,64 @@ test('validates CLI usage', () => {
   assert.equal(run(root, []).status, 2)
   assert.equal(run(root, ['--write', 'src']).status, 1)
   assert.equal(run(root, ['--write', '--check', 'src']).status, 2)
+  assert.equal(run(root, ['--check', '--fill-from-comments', 'src']).status, 2)
+  assert.equal(run(root, ['--fill-from-comments', 'src']).status, 2)
   assert.equal(run(root, ['--write', 'missing']).status, 2)
+})
+
+test('fill mode harvests @returns and detached comments into one-line summaries', () => {
+  const source = `/**
+ * @param {string} value - input value.
+ * @returns {string} Returns the uppercased value.
+ */
+export function shout(value: string): string {
+  return value.toUpperCase()
+}
+
+// Loads a row by id.
+
+export function loadRow(id: string): string {
+  return id
+}
+
+/** Already described. */
+export function described(): number {
+  return 1
+}
+`
+  const root = fixture({ 'src/a.ts': source })
+  const result = run(root, ['--write', '--fill-from-comments', 'src'])
+  assert.equal(result.status, 0, result.stderr)
+  const filled = read(root, 'src/a.ts')
+  assert.match(filled, /^\/\*\* Returns the uppercased value\. \*\/\n\/\*\*/u)
+  assert.match(filled, /\/\/ Loads a row by id\.\n\n\/\*\* Loads a row by id\. \*\/\nexport function loadRow/u)
+  assert.equal((filled.match(/Already described\./gu) ?? []).length, 1)
+  const index = read(root, 'src/AGENTS.md')
+  assert.match(index, /\| `shout` \| 6-8 \| `value: string` \| Returns the uppercased value\. \|/u)
+  assert.match(index, /\| `loadRow` \| 13-15 \| `id: string` \| Loads a row by id\. \|/u)
+  assert.match(index, /\| `described` \| 18-20 \| none \| Already described\. \|/u)
+  assert.equal(run(root, ['--check', 'src']).status, 0)
+})
+
+test('fill mode leaves functions with no harvestable comment missing', () => {
+  const source = 'export function undocumented(): number {\n  return 2\n}\n'
+  const root = fixture({ 'src/a.ts': source })
+  const result = run(root, ['--write', '--fill-from-comments', 'src'])
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /no harvestable comment for a\.ts:undocumented/u)
+  assert.match(result.stderr, /missing description: a\.ts:undocumented/u)
+  assert.equal(read(root, 'src/a.ts'), source)
+  assert.match(read(root, 'src/AGENTS.md'), /TODO: describe this function\./u)
+})
+
+test('fill mode keeps a stored table description without rewriting source', () => {
+  const source = '/**\n * @returns {number} Returns one.\n */\nexport function one(): number {\n  return 1\n}\n'
+  const root = fixture({ 'src/a.ts': source })
+  assert.equal(run(root, ['--write', 'src']).status, 1)
+  const agentsPath = path.join(root, 'src/AGENTS.md')
+  writeFileSync(agentsPath, readFileSync(agentsPath, 'utf8').replace('TODO: describe this function.', 'Stored one description.'), 'utf8')
+  const result = run(root, ['--write', '--fill-from-comments', 'src'])
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(read(root, 'src/a.ts'), source)
+  assert.match(read(root, 'src/AGENTS.md'), /Stored one description\./u)
 })
