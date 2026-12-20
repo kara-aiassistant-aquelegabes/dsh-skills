@@ -58,6 +58,10 @@ test('a fully scaffolded TypeScript client plugin passes all four checks', () =>
     "import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client';\n\n" +
       '/** Field metadata. */\nexport const FIELDS: unknown[] = [];\n' +
       'export const dictionaries = { en: {}, pt: {}, es: {}, zh: {} };\n\n' +
+      '/** Minimal client context the bundle test harness applies. */\n' +
+      'export function apply(ctx: { effect: (callback: () => void) => void }): void {\n' +
+      '  ctx.effect(() => {});\n' +
+      '}\n\n' +
       '/** Uses the native atom. */\nexport function atom() {\n  return Switch;\n}\n',
   );
   write(root, 'dist/config.js', 'export const Config = {"type":"object","meta":{"default":{}},"dict":{}};\n');
@@ -69,6 +73,13 @@ test('a fully scaffolded TypeScript client plugin passes all four checks', () =>
     { cwd: root, encoding: 'utf8' },
   );
   assert.equal(built.status, 0, built.stderr);
+  // The starter emitted at scaffold time (before the entry existed, so with
+  // harness defaults) runs end to end against the built bundle.
+  const starterRun = spawnSync(process.execPath, ['--test', 'test/client.test.ts'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(starterRun.status, 0, starterRun.stdout + starterRun.stderr);
   const indexed = run(AGENTS_INDEX, root, ['--write', '--recursive', root]);
   assert.equal(indexed.status, 0, indexed.stdout + indexed.stderr);
   assert.equal(git(root, ['init', '-q']).status, 0);

@@ -59,7 +59,9 @@ repository root.
   copy with embedded defaults through `--emit-script`.
 - `skills/dsh-plugin-standards/scripts/init-ts-plugin.mjs`: CLI that writes or
   checks the TypeScript plugin scaffold: four tsconfigs, generated vendored
-  client bundler, CI workflow and merged `package.json` fields.
+  client bundler, CI workflow, merged `package.json` fields and the starter
+  client test pair (`test/client-harness.ts` plus `test/client.test.ts`,
+  emitted only when absent).
 - `skills/dsh-plugin-standards/scripts/scaffold/templates.mjs`: canonical
   tsconfig, workflow and `package.json` merge and validation templates used by
   the scaffold.

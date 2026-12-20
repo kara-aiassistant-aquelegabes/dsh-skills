@@ -75,8 +75,9 @@ scaffold check, with required checks that cannot run reported as problems);
 `scripts/build-client.mjs` wraps an esbuild client bundle in the lazy-CJS
 registration, checks it with `--check` and emits a vendored copy with embedded
 defaults; `scripts/init-ts-plugin.mjs` writes or checks the TypeScript plugin
-scaffold, including the vendored build script, tsconfig files, CI workflow and
-merged `package.json` fields; `scripts/check-form-schema.mjs` compares the
+scaffold, including the vendored build script, tsconfig files, CI workflow,
+merged `package.json` fields and a starter client bundle test pair emitted
+only when absent; `scripts/check-form-schema.mjs` compares the
 client form metadata with the Host `Config` schema and the four locale
 dictionaries; and `scripts/audit-plugin.mjs` runs the mechanical compliance
 checks of both skills in one pass, including git dist freshness and lockfile
