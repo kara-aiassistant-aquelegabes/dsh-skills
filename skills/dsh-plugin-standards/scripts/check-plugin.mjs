@@ -28,7 +28,9 @@ function isMain() {
 const USAGE = `Usage: node check-plugin.mjs <plugin-dir> [options]
 
 Run the full DSH plugin compliance suite: static audit, form schema parity,
-client bundle freshness and TypeScript scaffold check.
+client bundle freshness and TypeScript scaffold check. The scaffold check
+validates client mode when the package declares a client or
+src/client/entry.ts exists, and Host-only mode otherwise.
 
 Options:
   --json                  Print {ok, checks, problems, warnings, summary} as JSON

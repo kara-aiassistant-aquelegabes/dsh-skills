@@ -140,12 +140,20 @@ Required-check matrix:
 | `audit` | Always | in-process `auditPlugin()` | Problems fail the check; includes `agents-index` and `lockfile-links`. |
 | `form-schema` | `package.json` declares `dsh.client` or `exports["./client"]`, or `dist/client.js`/`client.js` exists | `check-form-schema.mjs --json` with the forwarded options | Exit `1` problems fail the check. Exit `2` becomes a `required-check-skipped` problem on a required check; on an optional check it is a skip with the reason. |
 | `client-bundle` | `src/client/entry.ts` exists or `--entry` is given | `build-client.mjs --check` with resolved entry, out and id | Exit `1` fails with `client-bundle-stale` at the output path. Exit `2` is an environment error and makes the suite exit `2`. A declared client with no entry and no `dist/client.js` bundle fails with `required-check-skipped`. Hand-written `client.js` or pre-built `dist/client.js` without an entry skips as optional. |
-| `scaffold` | Any `tsconfig*.json` exists, or `src/client/entry.ts` exists and the package declares a client | `init-ts-plugin.mjs <plugin-dir> --check --json` | Exit `1` problems fail the check. Exit `2` is an environment error and makes the suite exit `2`. A missing helper is a failed required check with `required-check-skipped`. |
+| `scaffold` | Any root `tsconfig*.json` exists, `src/client/entry.ts` exists, or `package.json` declares a client (`dsh.client` or `exports["./client"]`) | `init-ts-plugin.mjs <plugin-dir> --check --json`, adding `--host-only` when the package declares no client and no client entry exists | Exit `1` problems fail the check. Exit `2` is an environment error and makes the suite exit `2`. A missing helper is a failed required check with `required-check-skipped`. |
 
 Optional checks that do not apply are skipped with a reason. A required check
 that cannot run (required skip or load error) produces a
 `{ rule: "required-check-skipped", message }` problem in that check and in the
 flattened problems list; the suite reports `ok: false`.
+
+For a Host-only plugin (no `dsh.client`, no `exports["./client"]`, no
+`src/client/entry.ts`) the scaffold check runs in Host-only mode and passes
+when the three root tsconfig files, the workflow and the Host-only
+`package.json` fields match. A clean Host-only run reports `audit` passed,
+`form-schema` skipped (`package declares no browser client and no client
+bundle exists`), `client-bundle` skipped (`no client entry or bundle`) and
+`scaffold` passed.
 
 JSON shape:
 
