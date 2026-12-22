@@ -86,6 +86,10 @@ repository root.
   static compliance audit of a DSH plugin.
 - `skills/dsh-plugin-standards/scripts/check-plugin.mjs`: CLI for the
   one-command compliance suite over a DSH plugin.
+- `skills/dsh-plugin-standards/scripts/check-required-checks.mjs`: read-only
+  CLI that compares workflow job contexts with branch protection required
+  status checks on `development` and `main` and prints the handover PATCH
+  commands on a mismatch.
 - `skills/dsh-plugin-standards/scripts/check-plugin/run.mjs`: required-check
   matrix, child CLI execution and aggregation for the compliance suite.
 - `skills/dsh-plugin-standards/scripts/check-plugin/invoke.mjs`: child process
