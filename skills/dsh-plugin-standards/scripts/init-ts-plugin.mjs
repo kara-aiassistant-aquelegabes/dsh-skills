@@ -9,18 +9,27 @@
  * test/client.test.ts are emitted only when absent, so local edits survive a
  * rerun. --check compares the canonical files byte for byte (the client pair
  * is existence-only) and validates the manifest without writing.
+ *
+ * --host-only selects the Host-only mode: three tsconfig files (no
+ * tsconfig.client.json), no vendored client bundler, no starter client test
+ * pair, and package.json fields without exports["./client"], dsh.client,
+ * @types/react or esbuild. --check without the flag detects Host-only when
+ * the package declares no client and src/client/entry.ts is absent, as long
+ * as a root tsconfig exists.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderClientScript } from './build-client.mjs';
 import {
   CANONICAL_FILES,
+  CANONICAL_FILES_HOST_ONLY,
   DEFAULT_ENTRY,
   DEFAULT_OUT,
   SCRIPT_PATH,
   isRecord,
   mergePackage,
+  packageDeclaresClient,
   resolvePackageId,
   validatePackage,
 } from './scaffold/templates.mjs';
@@ -39,17 +48,27 @@ function isMain() {
 
 const USAGE = `Usage: node init-ts-plugin.mjs <plugin-dir> --write|--check [options]
 
-Write or check the canonical TypeScript DSH plugin scaffold: four tsconfig
-files, a vendored scripts/build-client.mjs with embedded defaults, the test
-workflow, the canonical package.json fields and a starter client bundle test
-(test/client-harness.ts plus test/client.test.ts, emitted only when absent).
-The client pair is emitted on every --write; when no entry exists at scaffold
-time the starter falls back to the harness default primitive names.
+Write or check the canonical TypeScript DSH plugin scaffold. Client mode (the
+default) owns four tsconfig files, a vendored scripts/build-client.mjs with
+embedded defaults, the test workflow, the canonical package.json fields and a
+starter client bundle test (test/client-harness.ts plus test/client.test.ts,
+emitted only when absent). The client pair is emitted on every --write; when
+no entry exists at scaffold time the starter falls back to the harness default
+primitive names.
+
+Host-only mode (--host-only) owns tsconfig.base.json, tsconfig.build.json,
+tsconfig.test.json and the test workflow, with no client bundler, no client
+test pair, no ./client export, no dsh.client and no @types/react or esbuild
+pins.
 
 Options:
   --write                 Create or update the canonical files and package.json
   --check                 Compare files byte for byte and validate package.json;
-                          the two starter client test files are existence-only
+                          in client mode the two starter client test files are
+                          existence-only. Without --host-only, --check detects
+                          Host-only from a root tsconfig and the absence of
+                          client signals
+  --host-only             Use the Host-only scaffold for --write and --check
   --package <id>          Package id when package.json has no name
   --entry <path>          Client entry embedded in the build script (default ${DEFAULT_ENTRY})
   --out <path>            Client bundle path embedded in the build script (default ${DEFAULT_OUT})
@@ -92,13 +111,14 @@ function applyValue(options, name, value) {
  * Parse the command line arguments.
  *
  * @param {string[]} argv - arguments after the script name.
- * @returns {{pluginDir: string, write: boolean, check: boolean, packageId: string, entry: string, out: string, json: boolean, help: boolean}}
+ * @returns {{pluginDir: string, write: boolean, check: boolean, hostOnly: boolean, packageId: string, entry: string, out: string, json: boolean, help: boolean}}
  */
 export function parseArgs(argv) {
   const options = {
     pluginDir: '',
     write: false,
     check: false,
+    hostOnly: false,
     packageId: '',
     entry: DEFAULT_ENTRY,
     out: DEFAULT_OUT,
@@ -118,6 +138,10 @@ export function parseArgs(argv) {
     }
     if (argument === '--check') {
       options.check = true;
+      continue;
+    }
+    if (argument === '--host-only') {
+      options.hostOnly = true;
       continue;
     }
     if (argument === '--json') {
@@ -163,14 +187,44 @@ function packageIdFor(current, flag) {
 /**
  * Generate the canonical scaffold files for one package id.
  *
- * @param {{id: string, entry: string, out: string}} options
+ * @param {{id: string, entry: string, out: string, hostOnly?: boolean}} options
  * @returns {Array<{path: string, content: string}>}
  */
-export function scaffoldFiles({ id, entry, out }) {
+export function scaffoldFiles({ id, entry, out, hostOnly = false }) {
+  if (hostOnly) return [...CANONICAL_FILES_HOST_ONLY];
   return [
     ...CANONICAL_FILES,
     { path: SCRIPT_PATH, content: renderClientScript({ entry, out, id }) },
   ];
+}
+
+/** Whether the plugin root holds any tsconfig*.json file. */
+function hasRootTsconfig(pluginDir) {
+  try {
+    return readdirSync(pluginDir).some((name) => /^tsconfig.*\.json$/u.test(name));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve the scaffold mode for --check.
+ *
+ * An explicit --host-only always wins. Otherwise a package declaring a client
+ * or an existing src/client/entry.ts selects client mode, a root tsconfig
+ * without client signals selects host-only mode, and anything else keeps the
+ * historical client default.
+ *
+ * @param {string} pluginDir - plugin root directory.
+ * @param {object|undefined} pkg - parsed package.json, when present.
+ * @param {boolean} explicitHostOnly - whether --host-only was passed.
+ * @returns {'client'|'host-only'}
+ */
+export function resolveCheckMode(pluginDir, pkg, explicitHostOnly) {
+  if (explicitHostOnly) return 'host-only';
+  if (packageDeclaresClient(pkg) || existsSync(path.join(pluginDir, 'src/client/entry.ts'))) return 'client';
+  if (hasRootTsconfig(pluginDir)) return 'host-only';
+  return 'client';
 }
 
 /**
@@ -401,10 +455,15 @@ function renderClientTest({ id, entry, entryText }) {
  * non-canonical scripts left in place that reference a missing
  * `scripts/*.mjs` target or a `*.test.mjs` glob.
  *
- * @param {{pluginDir: string, packageId: string, entry: string, out: string}} options
+ * With `hostOnly`, only the Host-only canonical files are written, the starter
+ * client test pair is not emitted, and package.json is merged in Host-only
+ * mode. Existing client files on disk are left untouched.
+ *
+ * @param {{pluginDir: string, packageId: string, entry: string, out: string, hostOnly?: boolean}} options
  * @returns {{packageId: string, written: string[], pruned: Array<object>, warnings: Array<object>}}
  */
 export function writeScaffold(options) {
+  const hostOnly = options.hostOnly === true;
   const packagePath = path.join(options.pluginDir, 'package.json');
   let current;
   if (existsSync(packagePath)) {
@@ -416,32 +475,35 @@ export function writeScaffold(options) {
     }
   }
   const id = packageIdFor(current, options.packageId);
-  const files = scaffoldFiles({ id, entry: options.entry, out: options.out });
+  const files = scaffoldFiles({ id, entry: options.entry, out: options.out, hostOnly });
   mkdirSync(options.pluginDir, { recursive: true });
   for (const file of files) {
     const target = path.join(options.pluginDir, file.path);
     mkdirSync(path.dirname(target), { recursive: true });
     writeFileSync(target, file.content, 'utf8');
   }
-  // Starter client test pair: emitted on every --write, only when absent, so
-  // a locally edited starter (or a locally split harness) is never overwritten.
-  const entryPath = path.isAbsolute(options.entry) ? options.entry : path.join(options.pluginDir, options.entry);
-  const entryText = existsSync(entryPath) && statSync(entryPath).isFile() ? readFileSync(entryPath, 'utf8') : undefined;
-  const clientFiles = [
-    { path: CLIENT_HARNESS_PATH, content: readFileSync(HARNESS_ASSET, 'utf8') },
-    { path: CLIENT_TEST_PATH, content: renderClientTest({ id, entry: options.entry, entryText }) },
-  ];
   const clientWritten = [];
-  for (const file of clientFiles) {
-    const target = path.join(options.pluginDir, file.path);
-    if (existsSync(target)) continue;
-    mkdirSync(path.dirname(target), { recursive: true });
-    writeFileSync(target, file.content, 'utf8');
-    clientWritten.push(file.path);
+  if (!hostOnly) {
+    // Starter client test pair: emitted on every --write, only when absent, so
+    // a locally edited starter (or a locally split harness) is never overwritten.
+    const entryPath = path.isAbsolute(options.entry) ? options.entry : path.join(options.pluginDir, options.entry);
+    const entryText = existsSync(entryPath) && statSync(entryPath).isFile() ? readFileSync(entryPath, 'utf8') : undefined;
+    const clientFiles = [
+      { path: CLIENT_HARNESS_PATH, content: readFileSync(HARNESS_ASSET, 'utf8') },
+      { path: CLIENT_TEST_PATH, content: renderClientTest({ id, entry: options.entry, entryText }) },
+    ];
+    for (const file of clientFiles) {
+      const target = path.join(options.pluginDir, file.path);
+      if (existsSync(target)) continue;
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, file.content, 'utf8');
+      clientWritten.push(file.path);
+    }
   }
   const stale = [];
   const merged = mergePackage(current, {
     id,
+    mode: hostOnly ? 'host-only' : 'client',
     staleCollector: stale,
     scriptTargetExists: (relative) => existsSync(path.join(options.pluginDir, relative)),
   });
@@ -457,7 +519,7 @@ export function writeScaffold(options) {
 /**
  * Compare the scaffold files and package fields without writing.
  *
- * @param {{pluginDir: string, packageId: string, entry: string, out: string}} options
+ * @param {{pluginDir: string, packageId: string, entry: string, out: string, hostOnly?: boolean}} options
  * @returns {{ok: boolean, problems: Array<{rule: string, file: string, message: string}>}}
  */
 export function checkScaffold(options) {
@@ -493,14 +555,18 @@ export function checkScaffold(options) {
       });
     }
   }
-  const files = id === '' ? CANONICAL_FILES : scaffoldFiles({ id, entry: options.entry, out: options.out });
+  const mode = resolveCheckMode(options.pluginDir, current, options.hostOnly === true);
+  const hostOnly = mode === 'host-only';
+  const writeHint = `run init-ts-plugin${hostOnly ? ' --host-only' : ''} --write`;
+  const canonicalFiles = hostOnly ? CANONICAL_FILES_HOST_ONLY : CANONICAL_FILES;
+  const files = id === '' ? canonicalFiles : scaffoldFiles({ id, entry: options.entry, out: options.out, hostOnly });
   for (const file of files) {
     const target = path.join(options.pluginDir, file.path);
     if (!existsSync(target) || !statSync(target).isFile()) {
       problems.push({
         rule: 'file-missing',
         file: file.path,
-        message: 'missing canonical file; run init-ts-plugin --write',
+        message: `missing canonical file; ${writeHint}`,
       });
       continue;
     }
@@ -508,25 +574,28 @@ export function checkScaffold(options) {
       problems.push({
         rule: 'file-stale',
         file: file.path,
-        message: 'differs from the canonical template; run init-ts-plugin --write',
+        message: `differs from the canonical template; ${writeHint}`,
       });
     }
   }
   // The starter client test pair is user-edited after generation, so --check
   // verifies existence only and never byte-compares either file.
-  for (const relative of [CLIENT_HARNESS_PATH, CLIENT_TEST_PATH]) {
-    const target = path.join(options.pluginDir, relative);
-    if (!existsSync(target) || !statSync(target).isFile()) {
-      problems.push({
-        rule: 'file-missing',
-        file: relative,
-        message: 'missing starter client test file; run init-ts-plugin --write',
-      });
+  if (!hostOnly) {
+    for (const relative of [CLIENT_HARNESS_PATH, CLIENT_TEST_PATH]) {
+      const target = path.join(options.pluginDir, relative);
+      if (!existsSync(target) || !statSync(target).isFile()) {
+        problems.push({
+          rule: 'file-missing',
+          file: relative,
+          message: 'missing starter client test file; run init-ts-plugin --write',
+        });
+      }
     }
   }
   if (current !== undefined) {
     problems.push(
       ...validatePackage(current, {
+        mode,
         scriptTargetExists: (relative) => existsSync(path.join(options.pluginDir, relative)),
       }),
     );
@@ -567,7 +636,8 @@ export function main(argv = process.argv.slice(2)) {
           )}\n`,
         );
       } else {
-        process.stdout.write(`scaffold: wrote ${result.written.length} files for ${result.packageId}\n`);
+        const modeLabel = options.hostOnly ? ' (host-only)' : '';
+        process.stdout.write(`scaffold: wrote ${result.written.length} files for ${result.packageId}${modeLabel}\n`);
         for (const entry of result.pruned) {
           process.stdout.write(`scaffold: pruned package.json ${entry.field} entry "${entry.entry}": ${entry.reason}\n`);
         }

@@ -31,9 +31,44 @@ tsconfig.test.json    test typecheck
   extension. Tests import compiled output instead: Host tests import
   `../dist/*.js`, client tests drive `dist/client.js` through the harness, and
   direct `.ts` imports are for test/harness files and type-only `src/` types.
-- Keep the four tsconfig files at the repository root. Each one has a single
-  job so the Host build, the browser bundle, and the tests do not inherit
-  settings meant for another target.
+- Keep the tsconfig files at the repository root: four in client mode, three
+  in Host-only mode. Each one has a single job so the Host build, the browser
+  bundle, and the tests do not inherit settings meant for another target.
+
+### Host-only layout
+
+A plugin with no browser client uses the same layout without the client half:
+no `src/client/`, no `tsconfig.client.json`, no `scripts/build-client.mjs`, no
+`dist/client.js`, no `test/client-harness.ts` or `test/client.test.ts`, and
+neither `exports["./client"]` nor `dsh.client` in `package.json`. Keep the
+three tsconfig files at the repository root: `tsconfig.base.json`,
+`tsconfig.build.json` and `tsconfig.test.json`. The build config still
+excludes `src/client/**`, which matches nothing when the directory is absent.
+
+The Host-only `package.json` scripts run no client bundler:
+
+```json
+{
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "pretest": "npm run build",
+    "test": "npm run typecheck && node --test test/*.test.ts"
+  }
+}
+```
+
+A Host-only package pins only `@types/node` and `typescript` in
+`devDependencies` and does not add `@types/react` or `esbuild`. Its `exports`
+keeps `.` with `types` before `default`, `./package.json` and any extra
+entries, with no `./client` entry. A `package.json` that still declares
+`exports["./client"]` or `dsh.client` fails the Host-only scaffold check.
+Pass `--host-only` to `init-ts-plugin.mjs` and `migrate-layout.mjs`;
+`init-ts-plugin.mjs --check` without the flag detects Host-only when no client
+signal is declared, `src/client/entry.ts` is absent and a root tsconfig
+exists. `check-plugin.mjs` requires the scaffold check for a Host-only plugin
+and runs it in Host-only mode; `form-schema` and `client-bundle` skip with
+their existing no-client reasons.
 
 ## The four tsconfig roles
 
@@ -241,7 +276,8 @@ for a tag-installed plugin:
   `exports` conditions ordered with `types` before `default`.
 - Expose `./client` because the Host references the browser bundle through the
   package entry; `dsh.client` declares the web client half. A plugin with a
-  settings page follows [settings-pages.md](settings-pages.md).
+  settings page follows [settings-pages.md](settings-pages.md). A Host-only
+  plugin declares neither and pins only `@types/node` and `typescript`.
 - `files` must include `dist` and every runtime resource loaded by path:
   `config.json`, `cordis.patch.yml`, locale JSON, the icon, and the repository
   docs you want shipped. `package.json` itself is always included as package
@@ -270,6 +306,15 @@ node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --write
 node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --check
 ```
 
+Client mode is the default. Add `--host-only` to write or check the Host-only
+scaffold, which emits `tsconfig.base.json`, `tsconfig.build.json`,
+`tsconfig.test.json` and `.github/workflows/test.yml` only, skips
+`scripts/build-client.mjs` and the starter client test pair, removes
+`exports["./client"]` and `dsh.client` from `package.json`, and pins only the
+Host-only toolchain. Existing client files on disk are not deleted
+automatically. `--check` without `--host-only` auto-detects the mode from the
+package client signals, `src/client/entry.ts` and root tsconfig files.
+
 ### Migrating an existing JavaScript plugin
 
 `scripts/migrate-layout.mjs` moves a living JavaScript plugin into the
@@ -281,14 +326,40 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --dry-run
 node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
 ```
 
-- `--dry-run` prints the plan and touches nothing. `--write` requires the
-  plugin directory to be inside a git repository with a clean worktree for
-  that directory when moves are pending, and exits `2` otherwise, before
-  anything moves. A second `--write` on a migrated tree is a no-op success.
+- `--dry-run` prints the plan and touches nothing. In a git worktree the plan,
+  moves, rewrites and checklist use tracked files only (`git ls-files`);
+  untracked non-ignored files are listed at the end as
+  `untracked: <path> (ignored; outside the migration)`, or `(blocks --write)`
+  when they sit in a moved path or destination; they are never moved or
+  rewritten. Outside git only `--dry-run` is allowed and the tree walk cannot
+  tell tracked files from scratch. `--write` requires the plugin directory to
+  be inside a git repository with no tracked modifications, deletions or
+  staged changes under the plugin directory when moves are pending, and exits
+  `2` otherwise, before anything moves. Untracked files inside the moved or
+  replaced paths (`lib/`, `client/` and root `client.js` in client mode,
+  convertible `test/` files, `scripts/` with `--include-scripts`, or an
+  existing move destination) also block `--write`; the error names every
+  blocking file and suggests `git stash -u` or moving them out. Untracked
+  files outside those paths do not block. A second `--write` on a migrated
+  tree is a no-op success.
 - Moves use `git mv`: `lib/` to `src/`, `client/src/` to `src/client/` with
   `index.*` renamed to `entry.ts`, every `.js`/`.mjs` source under those
   trees and every file under `test/` to `.ts`, and the root `client.js`
   removed with `git rm` (the build regenerates it as `dist/client.js`).
+  `--host-only` moves `lib/` and `test/` only, rejects a tree that still has
+  `client/src/` or root `client.js` with exit `2`, and delegates
+  `init-ts-plugin --host-only --write` instead of the client scaffold.
+- Tracked `scripts/*.mjs` and `scripts/*.js` are not converted by default:
+  each one is named in the checklist as
+  `checklist: scripts/spike.mjs: tracked script outside the migrated tree; port it by hand or pass --include-scripts`.
+  With `--include-scripts` they move to `.ts`, relative imports of `lib/`
+  become `../dist/*.js`, imports between moved scripts become `.ts`
+  specifiers (Node 24 type stripping does not map `.js` to `.ts`), and
+  `package.json` script commands that name a converted script (including
+  `./scripts/...` forms and trailing arguments) are rewritten before the
+  scaffold merge. `scripts/build-client.mjs` is scaffold-owned and never
+  converted. Textual references to `scripts/*.mjs` or `scripts/*.js` that
+  automation leaves alone appear in the checklist.
 - Only relative specifiers in import, export-from and dynamic import
   positions are rewritten. Tests importing `lib/` now import `../dist/*.js`;
   internal Host specifiers gain or keep `.js` (NodeNext); client-internal
@@ -302,16 +373,20 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   `coding-standards` JSDoc-to-TypeScript converter covers the mechanical
   subset).
 
-- `--write` writes the four tsconfig files, `.github/workflows/test.yml` and
+- `--write` writes the four tsconfig files in client mode (three with
+  `--host-only`), `.github/workflows/test.yml` and, in client mode,
   `scripts/build-client.mjs`. The vendored build script is rendered by
   `build-client.mjs` with embedded `entry`, `out` and package `id` defaults;
   `src/client/entry.ts` and `dist/client.js` are the defaults. `package.json`
   is merged, not replaced: `main`, `types`, `exports` (`.` with `types` before
-  `default`, `./client`, `./package.json`, preserving extra exports),
+  `default`, `./client` in client mode, `./package.json`, preserving extra
+  exports),
   `files` containing `dist`, `engines.node` `>=24`, the `build`, `typecheck`,
   `pretest` and `test` scripts, and exact pins for `@types/node` `24.9.2`,
-  `@types/react` `19.3.4`, `esbuild` `0.28.2` and `typescript` `5.9.3`; other
-  scripts, dependencies, `description`, `version` and exports stay. An existing
+  `@types/react` `19.3.4`, `esbuild` `0.28.2` and `typescript` `5.9.3`
+  (`@types/node` and `typescript` only with `--host-only`); other scripts,
+  dependencies, `description`, `version` and exports stay. With `--host-only`
+  the merge removes `exports["./client"]` and `dsh.client`. An existing
   `test` script is preserved when it runs `npm run typecheck` and a test
   runner. Any `@deepseek-ai/*` devDependency must be an exact version;
   `--write` does not invent versions for those packages. One narrow
@@ -326,9 +401,10 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   `package-scripts`.
 - `--package <id>` supplies the id when `package.json` is missing or unnamed.
   `--entry`/`--out` change embedded defaults; pass them to `--check` too.
-- `--check` compares the template files and generated `scripts/build-client.mjs`
-  byte for byte and validates the `package.json` fields, scripts, exports,
-  files, engines and pins. It reports `file: rule message` lines, or
+- `--check` compares the mode's template files (and the generated
+  `scripts/build-client.mjs` in client mode) byte for byte and validates the
+  `package.json` fields, scripts, exports, files, engines and pins. It reports
+  `file: rule message` lines, or
   `{ ok, problems }` with `--json` where each problem is
   `{ rule, file, message }`. Exit codes: `0` clean, `1` problems found, `2`
   usage or environment error.
@@ -336,8 +412,9 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   `scripts/build-client.mjs`; rerun `init-ts-plugin.mjs --write` (or
   `build-client.mjs --emit-script scripts/build-client.mjs --id @scope/plugin`)
   after upgrading the skill so the committed copy matches the new template.
-  `scripts/check-plugin.mjs` runs `init-ts-plugin.mjs --check` for a TypeScript
-  plugin with a client.
+  `scripts/check-plugin.mjs` runs `init-ts-plugin.mjs --check` for every
+  TypeScript plugin: client mode when the package declares a client or
+  `src/client/entry.ts` exists, Host-only mode otherwise.
 - After the migration or any later change to `.github/workflows/test.yml`, run
   `scripts/check-required-checks.mjs <owner>/<repo>` and update the required
   status checks on `development` and `main` as described in
