@@ -31,7 +31,9 @@ Paths below are relative to this skill's directory.
 - Keep an `AGENTS.md` function index in every folder that crosses the index
   threshold; generate it with the bundled script.
 - Comments explain why. JSDoc documents public APIs.
-- Tests follow arrange, act, assert and have descriptive names.
+- Tests follow arrange, act, assert and have descriptive names; tests that
+  execute programs use hermetic executables such as `process.execPath` or a
+  temporary executable the test creates.
 - When another applicable skill also sets rules for the same code, apply both
   and keep the compliance checks in one reading pass.
 
@@ -73,7 +75,8 @@ In a JavaScript-only project:
   agreeing to that step.
 
 For a DSH plugin, `dsh-plugin-standards` covers the TypeScript build path,
-committed `dist/`, lockfile hygiene and CI in its build and CI reference.
+committed `dist/` or prepare-built installs without it, lockfile hygiene and
+CI in its build and CI reference.
 
 When a JavaScript module being ported already carries JSDoc
 `@param`/`@returns` types, run `scripts/jsdoc-to-ts.mjs` over it first and
@@ -119,6 +122,11 @@ startup; the rest of the code imports the typed object. Keep secrets in
 environment variables or a vault, never in `config.json`. Constants tied to
 an algorithm or domain (for example `Math.PI / 180`) stay in the code.
 Loader and examples: [references/file-and-config.md](references/file-and-config.md).
+Run `scripts/config-duplication.mjs <dir>` to find the same numeric or string
+constant in two or more source files, including arithmetic equivalents such
+as `512 * 1024` and `524288`. It reports candidates as warnings and leaves
+algorithm constants and error messages alone; the plugin audit surfaces the
+same findings as `config-duplication`.
 
 If a user changes a value through the host's settings, profile or configuration
 layer, it does not belong in `config.json`. Declare it in a config module
@@ -179,6 +187,11 @@ harvests that first draft for JavaScript and TypeScript functions from
 one-line summary in the source, and lists what it cannot derive; it is a
 usage error with `--check`, and Python files are not rewritten. Format, flags
 and limitations: [references/agents-index.md](references/agents-index.md).
+In recursive mode, `--write` also maintains a `folder-indexes` managed block
+in the root `AGENTS.md` and in existing ancestor `AGENTS.md` files, listing
+the generated folder indexes with repository-root-relative link text.
+`--check` fails when a generated folder index has no link in its nearest
+ancestor (or root) `AGENTS.md`, or when a managed block is stale.
 
 ## Working with non-compliant code
 
@@ -231,14 +244,15 @@ touches.
 | [references/python-audit.md](references/python-audit.md) | Running the Python audit and interpreting its rule results |
 | [references/react.md](references/react.md) | React components, hooks, state, conditional rendering, memoization and lazy loading |
 | [references/api-design.md](references/api-design.md) | REST routes, response shape, input validation and database queries |
-| [references/file-and-config.md](references/file-and-config.md) | Splitting oversized files, `config.json`, `config.ts`/`config.js`, typed loaders, project layout and file names |
-| [references/agents-index.md](references/agents-index.md) | Generating, creating or updating the per-folder `AGENTS.md` function index |
-| [references/testing-and-review.md](references/testing-and-review.md) | Tests, code smells and the review checklist |
+| [references/file-and-config.md](references/file-and-config.md) | Splitting oversized files, `config.json`, `config.ts`/`config.js`, typed loaders, constant duplication, project layout and file names |
+| [references/agents-index.md](references/agents-index.md) | Generating, creating or updating the per-folder `AGENTS.md` function index and the folder-index links |
+| [references/testing-and-review.md](references/testing-and-review.md) | Tests, hermetic executable fixtures, code smells and the review checklist |
 | [UPSTREAM.md](UPSTREAM.md) | Provenance, license and what changed from the source skill |
 
 For a DSH plugin, `dsh-plugin-standards` ships its
 `scripts/audit-plugin.mjs`, which runs the mechanically checkable rules from
-both skills in one pass and names the source skill of each finding.
+both skills in one pass and names the source skill of each finding, including
+the warning-only `config-duplication` and `detached-method-cast` rules.
 
 For a Python project, use `scripts/audit-python.mjs`. It runs the 400-line
 ceiling, `no-any`, folder index and PEP 8 mechanical checks without executing

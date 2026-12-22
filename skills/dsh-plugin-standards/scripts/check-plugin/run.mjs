@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditPlugin } from '../audit/check.mjs';
+import { packageDeclaresClient } from '../scaffold/package.mjs';
 import {
   EnvironmentError,
   findingsFromPayload,
@@ -38,16 +39,6 @@ function readPackage(root) {
   } catch {
     return {};
   }
-}
-
-/** Whether package.json declares a browser client half. */
-function packageDeclaresClient(pkg) {
-  if (pkg.dsh !== null && typeof pkg.dsh === 'object' && pkg.dsh.client) return true;
-  return (
-    pkg.exports !== null &&
-    typeof pkg.exports === 'object' &&
-    Object.prototype.hasOwnProperty.call(pkg.exports, './client')
-  );
 }
 
 /** Whether the plugin root has any tsconfig*.json file. */
@@ -248,13 +239,20 @@ function runClientBundleCheck(root, options, pkg, scripts) {
   throw new EnvironmentError(`client-bundle could not run: ${detail}`);
 }
 
-/** Scaffold check: required for TypeScript plugins with a bundled client. */
+/**
+ * Scaffold check: required for TypeScript plugins, client or Host-only.
+ *
+ * A declared client or an existing client entry selects client mode; any
+ * other TypeScript plugin (root tsconfig, no client signals) validates as
+ * Host-only with an explicit --host-only flag.
+ */
 function runScaffoldCheck(root, pkg, scripts) {
   const entryExists = existsSync(path.join(root, 'src/client/entry.ts'));
-  const typescriptWithClient = hasTsconfig(root) || (entryExists && packageDeclaresClient(pkg));
-  if (!typescriptWithClient) {
+  const declaresClient = packageDeclaresClient(pkg);
+  if (!hasTsconfig(root) && !entryExists && !declaresClient) {
     return skipped('scaffold', false, 'no tsconfig*.json and no TypeScript client entry');
   }
+  const hostOnly = !declaresClient && !entryExists;
   if (!existsSync(scripts.initTsPlugin)) {
     return {
       name: 'scaffold',
@@ -269,7 +267,9 @@ function runScaffoldCheck(root, pkg, scripts) {
       warnings: [],
     };
   }
-  const result = execute(scripts.initTsPlugin, [root, '--check', '--json'], root);
+  const args = [root, '--check', '--json'];
+  if (hostOnly) args.push('--host-only');
+  const result = execute(scripts.initTsPlugin, args, root);
   const payload = parseJsonObject(result.stdout);
   if (result.status === 0) {
     return {

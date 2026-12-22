@@ -5,12 +5,23 @@
  * Reports hand-written file length, typing.Any, AGENTS.md indexes and the
  * mechanically checkable PEP 8 rules without executing target code.
  */
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { auditPython } from './python-audit/check.mjs'
 
 const SELF = fileURLToPath(import.meta.url)
+
+/** Whether this script is the process entry point, following symlinks. */
+function isMain() {
+  if (process.argv[1] === undefined) return false
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(SELF)
+  } catch {
+    return false
+  }
+}
+
 const USAGE = `Usage: node audit-python.mjs <dir> [options]
 
 Run static PEP 8 and house-style checks on a Python project.
@@ -141,6 +152,6 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) {
+if (isMain()) {
   process.exitCode = main()
 }

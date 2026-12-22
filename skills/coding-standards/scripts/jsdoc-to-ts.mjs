@@ -6,11 +6,13 @@
 // the punch list (stderr) and its function is left untouched. Code without
 // a JSDoc @param/@returns type is never modified. Files keep their names.
 // Exit codes: 0 done, 1 --check pending/punch-list or parse error, 2 usage.
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const SELF = path.join(SCRIPT_DIR, 'jsdoc-to-ts.mjs');
+
 const SOURCE_EXTENSIONS = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts']);
 const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'vendor']);
 const PRIMITIVES = new Set(['string', 'number', 'boolean', 'symbol', 'bigint', 'void', 'never', 'unknown']);
@@ -390,6 +392,6 @@ function main(argv) {
   if (options.check && (wouldChange || punchCount > 0)) return 1;
   return 0;
 }
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] !== undefined && (() => { try { return realpathSync(process.argv[1]) === realpathSync(SELF); } catch { return false; } })()) {
   process.exitCode = main(process.argv.slice(2));
 }

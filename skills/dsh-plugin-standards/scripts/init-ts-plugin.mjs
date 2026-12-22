@@ -9,36 +9,74 @@
  * test/client.test.ts are emitted only when absent, so local edits survive a
  * rerun. --check compares the canonical files byte for byte (the client pair
  * is existence-only) and validates the manifest without writing.
+ *
+ * --host-only selects the Host-only mode: three tsconfig files (no
+ * tsconfig.client.json), no vendored client bundler, no starter client test
+ * pair, and package.json fields without exports["./client"], dsh.client,
+ * @types/react or esbuild. --check without the flag detects Host-only when
+ * the package declares no client and src/client/entry.ts is absent, as long
+ * as a root tsconfig exists.
+ *
+ * --no-committed-dist selects the prepare-built mode: package.json gains a
+ * prepare script, .gitignore gains a dist ignore when missing, and the
+ * workflow omits the committed dist check. --check without the flag detects
+ * prepare mode when scripts.prepare or a dist ignore is present.
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderClientScript } from './build-client.mjs';
-import {
-  CANONICAL_FILES,
-  DEFAULT_ENTRY,
-  DEFAULT_OUT,
-  SCRIPT_PATH,
-  isRecord,
-  mergePackage,
-  resolvePackageId,
-  validatePackage,
-} from './scaffold/templates.mjs';
+import { DEFAULT_ENTRY, DEFAULT_OUT } from './scaffold/templates.mjs';
+import { UsageError, checkScaffold, scaffoldWarningLine, writeScaffold } from './scaffold/write.mjs';
+
+export { CLIENT_HARNESS_PATH, CLIENT_TEST_PATH, DEFAULT_PRIMITIVE_NAMES, detectClientPrimitives } from './scaffold/client-test.mjs';
+export {
+  UsageError,
+  checkScaffold,
+  resolveCheckMode,
+  scaffoldFiles,
+  scaffoldWarningLine,
+  writeScaffold,
+} from './scaffold/write.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
+
+/** Whether this script is the process entry point, following symlinks. */
+function isMain() {
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(SELF);
+  } catch {
+    return false;
+  }
+}
+
 const USAGE = `Usage: node init-ts-plugin.mjs <plugin-dir> --write|--check [options]
 
-Write or check the canonical TypeScript DSH plugin scaffold: four tsconfig
-files, a vendored scripts/build-client.mjs with embedded defaults, the test
-workflow, the canonical package.json fields and a starter client bundle test
-(test/client-harness.ts plus test/client.test.ts, emitted only when absent).
-The client pair is emitted on every --write; when no entry exists at scaffold
-time the starter falls back to the harness default primitive names.
+Write or check the canonical TypeScript DSH plugin scaffold. Client mode (the
+default) owns four tsconfig files, a vendored scripts/build-client.mjs with
+embedded defaults, the test workflow, the canonical package.json fields and a
+starter client bundle test (test/client-harness.ts plus test/client.test.ts,
+emitted only when absent). The client pair is emitted on every --write; when
+no entry exists at scaffold time the starter falls back to the harness default
+primitive names.
+
+Host-only mode (--host-only) owns tsconfig.base.json, tsconfig.build.json,
+tsconfig.test.json and the test workflow, with no client bundler, no client
+test pair, no ./client export, no dsh.client and no @types/react or esbuild
+pins.
 
 Options:
   --write                 Create or update the canonical files and package.json
   --check                 Compare files byte for byte and validate package.json;
-                          the two starter client test files are existence-only
+                          in client mode the two starter client test files are
+                          existence-only. Without --host-only, --check detects
+                          Host-only from a root tsconfig and the absence of
+                          client signals
+  --host-only             Use the Host-only scaffold for --write and --check
+  --no-committed-dist     Prepare-built dist for --write and --check: add
+                          scripts.prepare "npm run build", ignore dist in
+                          .gitignore and write the workflow without the
+                          committed dist check; combines with --host-only
   --package <id>          Package id when package.json has no name
   --entry <path>          Client entry embedded in the build script (default ${DEFAULT_ENTRY})
   --out <path>            Client bundle path embedded in the build script (default ${DEFAULT_OUT})
@@ -48,27 +86,6 @@ Options:
 
 Problem lines use: file: rule message
 Exit codes: 0 clean, 1 --check found problems, 2 usage or environment error.`;
-
-/** Harness copy emitted next to the starter client test. */
-export const CLIENT_HARNESS_PATH = 'test/client-harness.ts';
-
-/** Starter client bundle test emitted by --write when absent. */
-export const CLIENT_TEST_PATH = 'test/client.test.ts';
-
-/** Primitive names stubbed by the harness when detection finds none. */
-export const DEFAULT_PRIMITIVE_NAMES = ['SegmentedTabs', 'Menu', 'Switch', 'Checkbox', 'Input', 'Button'];
-
-const PRIMITIVES_SPECIFIER = '@deepseek-ai/dsh-client-ui-primitives/client';
-const HARNESS_ASSET = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/client-test-harness.ts');
-
-/** Usage or environment error; the CLI maps it to exit 2. */
-export class UsageError extends Error {
-  /** @param {string} message */
-  constructor(message) {
-    super(message);
-    this.name = 'UsageError';
-  }
-}
 
 /** Store one option value on the parsed options object. */
 function applyValue(options, name, value) {
@@ -81,13 +98,15 @@ function applyValue(options, name, value) {
  * Parse the command line arguments.
  *
  * @param {string[]} argv - arguments after the script name.
- * @returns {{pluginDir: string, write: boolean, check: boolean, packageId: string, entry: string, out: string, json: boolean, help: boolean}}
+ * @returns {{pluginDir: string, write: boolean, check: boolean, hostOnly: boolean, noCommittedDist: boolean, packageId: string, entry: string, out: string, json: boolean, help: boolean}}
  */
 export function parseArgs(argv) {
   const options = {
     pluginDir: '',
     write: false,
     check: false,
+    hostOnly: false,
+    noCommittedDist: false,
     packageId: '',
     entry: DEFAULT_ENTRY,
     out: DEFAULT_OUT,
@@ -107,6 +126,14 @@ export function parseArgs(argv) {
     }
     if (argument === '--check') {
       options.check = true;
+      continue;
+    }
+    if (argument === '--host-only') {
+      options.hostOnly = true;
+      continue;
+    }
+    if (argument === '--no-committed-dist') {
+      options.noCommittedDist = true;
       continue;
     }
     if (argument === '--json') {
@@ -138,389 +165,6 @@ export function parseArgs(argv) {
   if (!options.write && !options.check) throw new UsageError('missing --write or --check');
   options.pluginDir = path.resolve(process.cwd(), options.pluginDir);
   return options;
-}
-
-/** Resolve the package id or raise a usage error. */
-function packageIdFor(current, flag) {
-  try {
-    return resolvePackageId(current, flag);
-  } catch (error) {
-    throw new UsageError(error instanceof Error ? error.message : String(error));
-  }
-}
-
-/**
- * Generate the canonical scaffold files for one package id.
- *
- * @param {{id: string, entry: string, out: string}} options
- * @returns {Array<{path: string, content: string}>}
- */
-export function scaffoldFiles({ id, entry, out }) {
-  return [
-    ...CANONICAL_FILES,
-    { path: SCRIPT_PATH, content: renderClientScript({ entry, out, id }) },
-  ];
-}
-
-/**
- * Detect the native primitive names a client entry imports.
- *
- * Reads named imports (including multiline ones) from
- * '@deepseek-ai/dsh-client-ui-primitives/client'; an `as` alias resolves to
- * the imported name the harness must stub. Falls back to the harness default
- * names when the entry text is missing or imports nothing from that module.
- *
- * @param {string|undefined} entryText - client entry source, when it exists.
- * @returns {string[]}
- */
-export function detectClientPrimitives(entryText) {
-  if (typeof entryText !== 'string' || entryText === '') return [...DEFAULT_PRIMITIVE_NAMES];
-  const names = [];
-  const pattern = new RegExp(
-    `import\\s*(?:type\\s*)?\\{([^}]*)\\}\\s*from\\s*(['"])${PRIMITIVES_SPECIFIER.replaceAll('/', '\\/')}\\2`,
-    'gu',
-  );
-  for (const match of entryText.matchAll(pattern)) {
-    const inner = match[1].replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/[^\n]*/gu, '');
-    for (const part of inner.split(',')) {
-      const token = part.trim().replace(/^type\s+/u, '');
-      const name = token.match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+[A-Za-z_$][\w$]*)?$/u)?.[1];
-      if (name !== undefined && !names.includes(name)) names.push(name);
-    }
-  }
-  return names.length > 0 ? names : [...DEFAULT_PRIMITIVE_NAMES];
-}
-
-/** String constants declared in the entry, for resolving option identifiers. */
-function entryConstants(entryText) {
-  const constants = new Map();
-  const pattern = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?:\s*:\s*[^=;\n]+)?=\s*(?:'([^'\n]*)'|"([^"\n]*)")/gu;
-  for (const match of entryText.matchAll(pattern)) {
-    constants.set(match[1], match[2] ?? match[3]);
-  }
-  return constants;
-}
-
-/** Read one literal string field from a slots.register options object. */
-function fieldValue(optionsText, field, constants) {
-  const pattern = new RegExp(String.raw`\b${field}\s*:\s*(?:'([^'\n]*)'|"([^"\n]*)"|` + '`([^`\\n]*)`' + String.raw`|([A-Za-z_$][\w$.]*))`, 'u');
-  const match = optionsText.match(pattern);
-  if (!match) return undefined;
-  const literal = match[1] ?? match[2] ?? (match[3]?.includes('${') ? undefined : match[3]);
-  if (literal !== undefined) return { kind: 'literal', value: literal };
-  const identifier = match[4];
-  const resolved = identifier === undefined ? undefined : constants.get(identifier.split('.').pop());
-  return resolved === undefined ? { kind: 'dynamic' } : { kind: 'literal', value: resolved };
-}
-
-/** Slice the balanced object starting at the opening brace at `start`. */
-function objectAt(text, start) {
-  let depth = 0;
-  let quote = '';
-  for (let index = start; index < text.length; index += 1) {
-    const char = text[index];
-    if (quote !== '') {
-      if (char === '\\') index += 1;
-      else if (char === quote) quote = '';
-      continue;
-    }
-    if (char === '/' && text[index + 1] === '/') {
-      while (index < text.length && text[index] !== '\n') index += 1;
-    } else if (char === '/' && text[index + 1] === '*') {
-      const end = text.indexOf('*/', index + 2);
-      index = end === -1 ? text.length : end + 1;
-    } else if (char === "'" || char === '"' || char === '`') {
-      quote = char;
-    } else if (char === '{') {
-      depth += 1;
-    } else if (char === '}') {
-      depth -= 1;
-      if (depth === 0) return text.slice(start, index + 1);
-    }
-  }
-  return text.slice(start);
-}
-
-/** Detect slots.register options, inject calls and the exported inject list. */
-function detectClientRegistrations(entryText) {
-  const constants = entryConstants(entryText);
-  const slots = [];
-  for (const match of entryText.matchAll(/slots\s*\.\s*register\s*\(/gu)) {
-    let cursor = match.index + match[0].length;
-    while (cursor < entryText.length && /\s/u.test(entryText[cursor])) cursor += 1;
-    if (entryText[cursor] !== '{') {
-      slots.push({ ambiguous: true, hasFieldToken: false });
-      continue;
-    }
-    const optionsText = objectAt(entryText, cursor);
-    const name = fieldValue(optionsText, 'name', constants);
-    const id = fieldValue(optionsText, 'id', constants);
-    const key = fieldValue(optionsText, 'key', constants);
-    const both = id !== undefined && key !== undefined;
-    const chosen = both ? (id.kind === 'literal' ? { field: 'id', info: id } : { field: 'key', info: key }) : id !== undefined
-      ? { field: 'id', info: id }
-      : key !== undefined ? { field: 'key', info: key } : undefined;
-    slots.push({
-      name: name?.kind === 'literal' ? name.value : undefined,
-      field: chosen?.field,
-      value: chosen?.info.kind === 'literal' ? chosen.info.value : undefined,
-      ambiguous: both || chosen?.info.kind !== 'literal',
-      hasFieldToken: id !== undefined || key !== undefined,
-    });
-  }
-  let injectNames = [];
-  let injectDynamic = false;
-  const injectPattern = /slots\s*\.\s*inject\s*\(\s*(?:'([^'\n]*)'|"([^"\n]*)"|`([^`\n]*)`|([A-Za-z_$][\w$.]*))/gu;
-  for (const match of entryText.matchAll(injectPattern)) {
-    const literal = match[1] ?? match[2] ?? (match[3]?.includes('${') ? undefined : match[3]);
-    const value = literal ?? constants.get(match[4]?.split('.').pop() ?? '');
-    if (value === undefined) {
-      injectDynamic = true;
-      break;
-    }
-    injectNames = [...injectNames, value];
-  }
-  if (injectDynamic) injectNames = undefined;
-  let exportedInject;
-  const exported = entryText.match(/\bexport\s+const\s+inject(?:\s*:\s*[^=;\n]+)?\s*=\s*\[([^\]]*)\]/u);
-  if (exported) {
-    const literals = [...exported[1].matchAll(/'([^'\n]*)'|"([^"\n]*)"/gu)].map((m) => m[1] ?? m[2]);
-    if (literals.length > 0 || exported[1].trim() === '') exportedInject = literals;
-  }
-  return { slots, injectNames, exportedInject };
-}
-
-/** Render the starter client bundle test for one package id. */
-function renderClientTest({ id, entry, entryText }) {
-  const literalList = (values) => `[${values.map((value) => JSON.stringify(value)).join(', ')}]`;
-  const detected = typeof entryText === 'string' && entryText !== '';
-  const primitiveNames = detectClientPrimitives(entryText);
-  const registrations = detected ? detectClientRegistrations(entryText) : { slots: [], injectNames: undefined, exportedInject: undefined };
-  const canDetectPrimitives = detected && primitiveNames.some((name) => !DEFAULT_PRIMITIVE_NAMES.includes(name) || entryText.includes(PRIMITIVES_SPECIFIER));
-  const lines = [
-    '/**',
-    ' * Starter client bundle test generated by init-ts-plugin --write.',
-    ' *',
-    ' * This file is emitted only when absent, so edits here survive a rerun.',
-    ' * The canonical test script runs test/*.test.ts; a preserved custom',
-    ' * scripts.test may not, so keep its glob pointed at this file.',
-    ' */',
-    "import assert from 'node:assert/strict';",
-    "import { test } from 'node:test';",
-    "import { applyClient, loadClient } from './client-harness.ts';",
-    '',
-  ];
-  if (canDetectPrimitives) {
-    lines.push(
-      `// Primitive names detected from ${entry} imports of '${PRIMITIVES_SPECIFIER}'.`,
-      '// Extend this list with any primitive the bundle imports beyond these names.',
-    );
-  } else if (detected) {
-    lines.push(
-      `// No '${PRIMITIVES_SPECIFIER}' import was detected in ${entry}; these are the harness default names.`,
-      `// Extend primitiveNames with the names ${entry} imports from '${PRIMITIVES_SPECIFIER}'.`,
-    );
-  } else {
-    lines.push(
-      `// No entry was found at scaffold time (expected ${entry}); these are the harness default names.`,
-      `// Extend primitiveNames with the names ${entry} imports from '${PRIMITIVES_SPECIFIER}'.`,
-    );
-  }
-  lines.push(
-    `const primitiveNames = ${literalList(primitiveNames)};`,
-    '',
-    "test('bundle registration, inject list and slot registrations', () => {",
-    '  const client = loadClient({ primitiveNames });',
-    `  assert.equal(client.registration.id, ${JSON.stringify(id)});`,
-  );
-  if (registrations.exportedInject !== undefined) {
-    lines.push(`  assert.deepEqual(client.module.inject, ${literalList(registrations.exportedInject)});`);
-  }
-  lines.push('  const applied = applyClient(client.module);');
-  if (registrations.injectNames !== undefined) {
-    lines.push(`  assert.deepEqual(applied.slotInjectNames, ${literalList(registrations.injectNames)});`);
-  } else if (detected) {
-    lines.push('  // Slot inject calls could not be fully detected; check applied.slotInjectNames.');
-  }
-  if (registrations.slots.length > 0) {
-    lines.push(`  assert.equal(applied.registrations.length, ${registrations.slots.length});`);
-    registrations.slots.forEach((slot, index) => {
-      const variable = `slot${index}`;
-      lines.push(`  const ${variable} = applied.registrations[${index}];`);
-      lines.push(`  assert.ok(${variable}, 'slot ${index} must register');`);
-      if (slot.name !== undefined) {
-        lines.push(`  assert.equal(${variable}.options.name, ${JSON.stringify(slot.name)});`);
-      } else {
-        lines.push(`  assert.equal(typeof ${variable}.options.name, 'string');`);
-      }
-      if (slot.ambiguous) {
-        lines.push('  // Ambiguous in the entry: this slot is keyed by id or key; check the capture.');
-      }
-      if (slot.field !== undefined && slot.value !== undefined) {
-        lines.push(`  assert.equal(${variable}.options.${slot.field}, ${JSON.stringify(slot.value)});`);
-      } else if (slot.field !== undefined) {
-        lines.push(`  assert.equal(typeof ${variable}.options.${slot.field}, 'string');`);
-        lines.push(`  assert.ok(${variable}.options.${slot.field} !== '');`);
-      } else if (slot.hasFieldToken) {
-        lines.push(`  const field${index} = ${variable}.options.id ?? ${variable}.options.key;`);
-        lines.push(`  assert.ok(typeof field${index} === 'string' && field${index} !== '');`);
-      }
-    });
-  } else {
-    lines.push(
-      '  // No slots.register call was detected at scaffold time; assert the captured',
-      '  // registrations (name plus id or key) here as the client grows.',
-      '  for (const registration of applied.registrations) {',
-      "    assert.equal(typeof registration.options.name, 'string');",
-      "    assert.ok(registration.options.name !== '');",
-      '    const keyOrId = registration.options.id ?? registration.options.key;',
-      "    if (keyOrId !== undefined) assert.ok(keyOrId !== '');",
-      '  }',
-    );
-  }
-  lines.push('});', '');
-  return `${lines.join('\n')}`;
-}
-
-/**
- * Write the scaffold files and merged package.json into a plugin directory.
- *
- * Known-stale package.json entries are reported alongside the written files:
- * `pruned` lists `files` entries dropped by the merge, `warnings` lists
- * non-canonical scripts left in place that reference a missing
- * `scripts/*.mjs` target or a `*.test.mjs` glob.
- *
- * @param {{pluginDir: string, packageId: string, entry: string, out: string}} options
- * @returns {{packageId: string, written: string[], pruned: Array<object>, warnings: Array<object>}}
- */
-export function writeScaffold(options) {
-  const packagePath = path.join(options.pluginDir, 'package.json');
-  let current;
-  if (existsSync(packagePath)) {
-    try {
-      current = JSON.parse(readFileSync(packagePath, 'utf8'));
-      if (!isRecord(current)) throw new Error('package.json must contain a JSON object');
-    } catch (error) {
-      throw new UsageError(`cannot read ${packagePath}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-  const id = packageIdFor(current, options.packageId);
-  const files = scaffoldFiles({ id, entry: options.entry, out: options.out });
-  mkdirSync(options.pluginDir, { recursive: true });
-  for (const file of files) {
-    const target = path.join(options.pluginDir, file.path);
-    mkdirSync(path.dirname(target), { recursive: true });
-    writeFileSync(target, file.content, 'utf8');
-  }
-  // Starter client test pair: emitted on every --write, only when absent, so
-  // a locally edited starter (or a locally split harness) is never overwritten.
-  const entryPath = path.isAbsolute(options.entry) ? options.entry : path.join(options.pluginDir, options.entry);
-  const entryText = existsSync(entryPath) && statSync(entryPath).isFile() ? readFileSync(entryPath, 'utf8') : undefined;
-  const clientFiles = [
-    { path: CLIENT_HARNESS_PATH, content: readFileSync(HARNESS_ASSET, 'utf8') },
-    { path: CLIENT_TEST_PATH, content: renderClientTest({ id, entry: options.entry, entryText }) },
-  ];
-  const clientWritten = [];
-  for (const file of clientFiles) {
-    const target = path.join(options.pluginDir, file.path);
-    if (existsSync(target)) continue;
-    mkdirSync(path.dirname(target), { recursive: true });
-    writeFileSync(target, file.content, 'utf8');
-    clientWritten.push(file.path);
-  }
-  const stale = [];
-  const merged = mergePackage(current, {
-    id,
-    staleCollector: stale,
-    scriptTargetExists: (relative) => existsSync(path.join(options.pluginDir, relative)),
-  });
-  writeFileSync(packagePath, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
-  return {
-    packageId: id,
-    written: [...files.map((file) => file.path), ...clientWritten, 'package.json'],
-    pruned: stale.filter((entry) => entry.action === 'pruned'),
-    warnings: stale.filter((entry) => entry.action === 'warned'),
-  };
-}
-
-/**
- * Compare the scaffold files and package fields without writing.
- *
- * @param {{pluginDir: string, packageId: string, entry: string, out: string}} options
- * @returns {{ok: boolean, problems: Array<{rule: string, file: string, message: string}>}}
- */
-export function checkScaffold(options) {
-  const problems = [];
-  const packagePath = path.join(options.pluginDir, 'package.json');
-  let current;
-  let packageProblem = '';
-  if (!existsSync(packagePath)) {
-    packageProblem = 'missing package.json; run init-ts-plugin --write';
-  } else {
-    try {
-      current = JSON.parse(readFileSync(packagePath, 'utf8'));
-      if (!isRecord(current)) {
-        packageProblem = 'package.json must contain a JSON object';
-        current = undefined;
-      }
-    } catch (error) {
-      packageProblem = `package.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`;
-    }
-  }
-  if (packageProblem !== '') {
-    problems.push({ rule: 'package-json', file: 'package.json', message: packageProblem });
-  }
-  let id = '';
-  try {
-    id = packageIdFor(current, options.packageId);
-  } catch (error) {
-    if (packageProblem === '') {
-      problems.push({
-        rule: 'package-json',
-        file: 'package.json',
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-  const files = id === '' ? CANONICAL_FILES : scaffoldFiles({ id, entry: options.entry, out: options.out });
-  for (const file of files) {
-    const target = path.join(options.pluginDir, file.path);
-    if (!existsSync(target) || !statSync(target).isFile()) {
-      problems.push({
-        rule: 'file-missing',
-        file: file.path,
-        message: 'missing canonical file; run init-ts-plugin --write',
-      });
-      continue;
-    }
-    if (readFileSync(target, 'utf8') !== file.content) {
-      problems.push({
-        rule: 'file-stale',
-        file: file.path,
-        message: 'differs from the canonical template; run init-ts-plugin --write',
-      });
-    }
-  }
-  // The starter client test pair is user-edited after generation, so --check
-  // verifies existence only and never byte-compares either file.
-  for (const relative of [CLIENT_HARNESS_PATH, CLIENT_TEST_PATH]) {
-    const target = path.join(options.pluginDir, relative);
-    if (!existsSync(target) || !statSync(target).isFile()) {
-      problems.push({
-        rule: 'file-missing',
-        file: relative,
-        message: 'missing starter client test file; run init-ts-plugin --write',
-      });
-    }
-  }
-  if (current !== undefined) {
-    problems.push(
-      ...validatePackage(current, {
-        scriptTargetExists: (relative) => existsSync(path.join(options.pluginDir, relative)),
-      }),
-    );
-  }
-  return { ok: problems.length === 0, problems };
 }
 
 /**
@@ -556,12 +200,13 @@ export function main(argv = process.argv.slice(2)) {
           )}\n`,
         );
       } else {
-        process.stdout.write(`scaffold: wrote ${result.written.length} files for ${result.packageId}\n`);
+        const modeLabel = options.hostOnly ? ' (host-only)' : '';
+        process.stdout.write(`scaffold: wrote ${result.written.length} files for ${result.packageId}${modeLabel}\n`);
         for (const entry of result.pruned) {
           process.stdout.write(`scaffold: pruned package.json ${entry.field} entry "${entry.entry}": ${entry.reason}\n`);
         }
         for (const entry of result.warnings) {
-          process.stdout.write(`scaffold: warning package.json ${entry.field} "${entry.entry}": ${entry.reason}\n`);
+          process.stdout.write(`${scaffoldWarningLine(entry)}\n`);
         }
       }
       return 0;
@@ -588,6 +233,6 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) {
+if (isMain()) {
   process.exitCode = main();
 }

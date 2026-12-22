@@ -8,15 +8,44 @@
  * needs a git repo with a clean worktree for the plugin dir when moves are
  * pending. Old-layout references automation cannot rewrite safely are
  * reported as a checklist, never edited.
+ *
+ * In a git worktree the plan, checklist and rewrites use tracked files only;
+ * untracked files are listed separately by --dry-run and never rewritten.
+ * --host-only migrates a Host-only plugin and delegates the Host-only scaffold
+ * without accepting a client tree. --include-scripts converts tracked
+ * scripts/*.mjs and scripts/*.js to .ts and rewrites package.json script
+ * commands that name them.
  */
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { UsageError, writeScaffold } from './init-ts-plugin.mjs';
-import { DEFAULT_ENTRY, DEFAULT_OUT, resolvePackageId } from './scaffold/templates.mjs';
+import {
+  applyPackageScriptRewrites,
+  buildPlan,
+  git,
+  migrationFileLists,
+  rewriteContent,
+  scanChecklist,
+  trackedDirtyFiles,
+  untrackedBlocksMigration,
+  walkFiles,
+} from './migrate/plan.mjs';
+import { resolvePackageId } from './scaffold/package.mjs';
+import { DEFAULT_ENTRY, DEFAULT_OUT } from './scaffold/templates.mjs';
+import { UsageError, scaffoldWarningLine, writeScaffold } from './scaffold/write.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
+
+/** Whether this script is the process entry point, following symlinks. */
+function isMain() {
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(SELF);
+  } catch {
+    return false;
+  }
+}
+
 const USAGE = `Usage: node migrate-layout.mjs <plugin-dir> --dry-run|--write [options]
 
 Move an existing JavaScript plugin into the TypeScript scaffold layout:
@@ -25,56 +54,53 @@ lib/ to src/, client/src/ to src/client/ (index.* becomes entry.ts), every
 client.js bundle removed (regenerated as dist/client.js by the build),
 relative import specifiers rewritten, then init-ts-plugin --write delegated
 programmatically for the canonical files, package prune and starter tests.
+With --host-only the client tree is rejected and the Host-only scaffold is
+delegated instead. In a git worktree only tracked files are migrated;
+untracked files are reported separately by --dry-run and never rewritten.
 
 Options:
   --dry-run               Print the plan and checklist; touch nothing
   --write                 Move files with git mv and write the scaffold;
                           requires a git repo with a clean worktree for the
                           plugin directory when moves are pending
+  --host-only             Host-only plugin: move lib/ and test/ only, reject
+                          client/src/ and client.js; delegate the Host-only
+                          scaffold (no client files, exports or pins)
+  --no-committed-dist     Delegate the prepare-built scaffold (scripts.prepare,
+                          .gitignore dist, workflow without the committed dist
+                          check); combines with --host-only
+  --include-scripts       Convert tracked scripts/*.mjs and scripts/*.js to
+                          .ts and rewrite package.json script commands that
+                          name them (scripts/build-client.mjs stays .mjs)
   --package <id>          Package id when package.json has no name
   --entry <path>          Client entry embedded by the scaffold (default ${DEFAULT_ENTRY})
   --out <path>            Client bundle path embedded by the scaffold (default ${DEFAULT_OUT})
   --help                  Show this message
 
-Both modes print a checklist of items automation cannot safely rewrite.
+Both modes print a checklist of items automation cannot safely rewrite,
+including tracked scripts left out of the migration.
 Exit codes: 0 ok, 2 usage or environment error.`;
 export { UsageError };
-const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist']);
-const SOURCE_EXT = /\.(?:[cm]?js|jsx|tsx?)$/u;
-const TEXT_EXT = /\.(?:[cm]?js|jsx|tsx?)$/u;
-const SPECIFIER = /(\bimport\s*(?:[^'";]*?\bfrom\s*)?|\bexport\s+[^'";]*?\bfrom\s*|\bimport\s*\(\s*)(['"])(\.\.?\/[^'"]+)\2/gu;
-
-/** Convert a source filename to its TypeScript name, keeping data files. */
-function tsName(name) {
-  if (name.endsWith('.d.ts')) return name;
-  if (/\.jsx$/u.test(name)) return `${name.slice(0, -4)}.tsx`;
-  if (/\.[cm]?js$/u.test(name)) return name.replace(/\.[cm]?js$/u, '.ts');
-  return name;
-}
-
-/** List plugin-relative POSIX file paths, skipping generated and VCS trees. */
-export function walkFiles(pluginDir) {
-  const out = [];
-  const walk = (absolute, relative) => {
-    for (const entry of readdirSync(absolute).sort()) {
-      if (IGNORED_DIRS.has(entry)) continue;
-      const child = relative === '' ? entry : `${relative}/${entry}`;
-      const full = path.join(absolute, entry);
-      if (statSync(full).isDirectory()) walk(full, child);
-      else out.push(child);
-    }
-  };
-  walk(pluginDir, '');
-  return out.sort();
-}
+export { buildPlan, migrationFileLists, rewriteContent, scanChecklist, walkFiles };
 
 /**
  * Parse the command line arguments.
  * @param {string[]} argv - arguments after the script name.
- * @returns {{pluginDir: string, dryRun: boolean, write: boolean, packageId: string, entry: string, out: string, help: boolean}}
+ * @returns {{pluginDir: string, dryRun: boolean, write: boolean, hostOnly: boolean, noCommittedDist: boolean, includeScripts: boolean, packageId: string, entry: string, out: string, help: boolean}}
  */
 export function parseArgs(argv) {
-  const options = { pluginDir: '', dryRun: false, write: false, packageId: '', entry: DEFAULT_ENTRY, out: DEFAULT_OUT, help: false };
+  const options = {
+    pluginDir: '',
+    dryRun: false,
+    write: false,
+    hostOnly: false,
+    noCommittedDist: false,
+    includeScripts: false,
+    packageId: '',
+    entry: DEFAULT_ENTRY,
+    out: DEFAULT_OUT,
+    help: false,
+  };
   const applyValue = (name, value) => {
     if (name === '--package') options.packageId = value;
     else if (name === '--entry') options.entry = value;
@@ -85,6 +111,9 @@ export function parseArgs(argv) {
     if (argument === '--help' || argument === '-h') { options.help = true; continue; }
     if (argument === '--dry-run') { options.dryRun = true; continue; }
     if (argument === '--write') { options.write = true; continue; }
+    if (argument === '--host-only') { options.hostOnly = true; continue; }
+    if (argument === '--no-committed-dist') { options.noCommittedDist = true; continue; }
+    if (argument === '--include-scripts') { options.includeScripts = true; continue; }
     if (['--package', '--entry', '--out'].includes(argument)) {
       const value = argv[index + 1];
       if (value === undefined || value === '' || value.startsWith('--')) throw new UsageError(`missing value for ${argument}`);
@@ -110,164 +139,17 @@ export function parseArgs(argv) {
   return options;
 }
 
-function kindOf(relative) { // host, client, test or other
-  if (relative.startsWith('src/client/')) return 'client';
-  if (relative.startsWith('src/')) return 'host';
-  if (relative.startsWith('test/')) return 'test';
-  return 'other';
-}
-
-function swapExtension(relative, extension) { // convert or append an extension
-  const slash = relative.lastIndexOf('/');
-  const dot = relative.lastIndexOf('.');
-  return dot > slash ? `${relative.slice(0, dot)}.${extension}` : `${relative}.${extension}`;
-}
-
-function relativeSpecifier(fromDir, target) { // POSIX specifier between plugin dirs
-  const relative = path.posix.relative(fromDir === '.' ? '' : fromDir, target);
-  const out = relative === '' ? '.' : relative;
-  return out.startsWith('.') ? out : `./${out}`;
-}
-
-function stripExtension(relative) { // drop the extension, when there is one
-  const slash = relative.lastIndexOf('/');
-  const dot = relative.lastIndexOf('.');
-  return dot > slash ? relative.slice(0, dot) : relative;
-}
-
-function specifierStyle(out, clean, kind, destKind, destination) { // extension style by importer/target kind
-  const original = clean.match(/\.([A-Za-z]+)$/u)?.[1];
-  if (kind === 'client' || destKind === 'client') {
-    if (original === undefined) return stripExtension(out);
-    return swapExtension(out, original === 'mjs' || original === 'cjs' ? 'js' : original);
-  }
-  if (destKind === 'host') {
-    return out.endsWith('.json') || out.endsWith('.d.ts') ? out : swapExtension(out, 'js');
-  }
-  if (destKind === 'test') {
-    if (original === undefined) return stripExtension(out);
-    if (original === 'jsx') return swapExtension(out, 'tsx');
-    return swapExtension(out, original === 'js' || original === 'mjs' || original === 'cjs' ? 'ts' : original);
-  }
-  if (destination.startsWith('dist/') && (original === 'mjs' || original === 'cjs')) return swapExtension(out, 'js');
-  return out;
-}
-
-/**
- * New specifier for one relative import, or the original when its target is
- * not part of the move. Host targets gain .js (NodeNext), lib targets land
- * in dist/*.js, test targets gain .ts, client targets keep house style.
- */
-function newSpecifier(specifier, oldRelative, newRelative, context) {
-  const clean = specifier.split(/[?#]/u)[0];
-  const base = path.posix.normalize(path.posix.join(path.posix.dirname(oldRelative), clean));
-  const candidates = [base, `${base}.js`, `${base}.mjs`, `${base}.ts`, `${base}.tsx`, `${base}.jsx`, `${base}.json`,
-    `${base}/index.js`, `${base}/index.mjs`, `${base}/index.ts`, `${base}/index.tsx`, `${base}/index.jsx`];
-  const candidate = candidates.find((entry) => context.files.has(entry));
-  const kind = kindOf(newRelative);
-  if (candidate === undefined) {
-    // Partly migrated tree: a test still naming lib/ has no move-map entry
-    // left, but the dist target is known textually.
-    if (kind === 'test') {
-      const match = clean.match(/^((?:\.\.\/)+)lib\/(.+)$/u) ?? clean.match(/^(\.\/)lib\/(.+)$/u);
-      if (match) return `${match[1]}dist/${swapExtension(match[2], 'js')}`;
-    }
-    return specifier;
-  }
-  // lib/ lands in dist/ only for importers outside the moved sources.
-  if (candidate.startsWith('lib/') && !newRelative.startsWith('src/')) {
-    return relativeSpecifier(path.posix.dirname(newRelative), `dist/${swapExtension(candidate.slice(4), 'js')}`);
-  }
-  const destination = context.moves.get(candidate) ?? candidate;
-  const destKind = kindOf(destination);
-  let target = destination;
-  if (candidate !== base && (kind === 'client' || (kind === 'test' && destKind === 'client'))) {
-    target = path.posix.dirname(destination);
-  }
-  const out = relativeSpecifier(path.posix.dirname(newRelative), target);
-  return specifierStyle(out, clean, kind, destKind, destination);
-}
-
-/**
- * Rewrite relative specifiers in import, export-from and dynamic import
- * positions only; everything else stays byte-identical.
- * @returns {{text: string, changes: Array<{from: string, to: string}>}}
- */
-export function rewriteContent(text, oldRelative, newRelative, context) {
-  const changes = [];
-  const rewritten = text.replace(new RegExp(SPECIFIER.source, 'gu'), (whole, prefix, quote, specifier) => {
-    const next = newSpecifier(specifier, oldRelative, newRelative, context);
-    if (next === specifier) return whole;
-    changes.push({ from: specifier, to: next });
-    return `${prefix}${quote}${next}${quote}`;
-  });
-  return { text: rewritten, changes };
-}
-
-/**
- * Scan sources, scripts and tests for old-layout references automation
- * cannot safely rewrite. Import specifiers are stripped first: those are
- * rewritten mechanically. package.json is excluded (the scaffold prunes it).
- * @returns {Array<{file: string, line: number, text: string}>}
- */
-export function scanChecklist(pluginDir) {
-  const items = [];
-  const stale = /(?:^|[^A-Za-z0-9_-])lib(?:\/|['"`])|(?:^|[^A-Za-z0-9_/-])client\.js|client\/src\//u;
-  for (const relative of walkFiles(pluginDir)) {
-    if (relative === 'package.json' || !TEXT_EXT.test(relative)) continue;
-    const lines = readFileSync(path.join(pluginDir, relative), 'utf8').split('\n');
-    lines.forEach((line, index) => {
-      const stripped = line.replace(new RegExp(SPECIFIER.source, 'gu'), '');
-      if (stale.test(stripped)) items.push({ file: relative, line: index + 1, text: line.trim().slice(0, 160) });
-    });
-  }
-  return items;
-}
-
-/**
- * Build the migration plan for one plugin directory without touching it.
- * @param {string} pluginDir - absolute plugin directory.
- */
-export function buildPlan(pluginDir) {
-  if (!statSync(pluginDir).isDirectory()) throw new UsageError(`plugin path is not a directory: ${pluginDir}`);
-  const files = walkFiles(pluginDir);
-  const moves = [];
-  for (const relative of files) {
-    if (relative.startsWith('lib/')) moves.push({ from: relative, to: `src/${tsName(relative.slice(4))}` });
-    else if (relative.startsWith('client/src/')) {
-      const rest = relative.slice('client/src/'.length);
-      moves.push({ from: relative, to: /^index\.[cm]?[jt]sx?$/u.test(rest) ? 'src/client/entry.ts' : `src/client/${tsName(rest)}` });
-    } else if (relative.startsWith('test/') && /\.(?:[cm]?js|jsx)$/u.test(relative) && !relative.endsWith('.d.ts')) {
-      moves.push({ from: relative, to: tsName(relative) });
-    }
-  }
-  const removals = files.includes('client.js') ? ['client.js'] : [];
-  const hasOldLayout = moves.some((move) => !move.from.startsWith('test/')) || removals.length > 0
-    || files.some((relative) => /^test\/.*\.test\.[cm]?js$/u.test(relative));
-  if (!hasOldLayout && !existsSync(path.join(pluginDir, 'src'))) {
-    throw new UsageError(`no recognizable JavaScript layout and no src/ in ${pluginDir}: nothing to migrate`);
-  }
-  for (const move of moves) {
-    if (move.from !== move.to && existsSync(path.join(pluginDir, move.to))) {
-      throw new UsageError(`move target already exists: ${move.to} (from ${move.from})`);
-    }
-  }
-  const moveMap = new Map(moves.map((move) => [move.from, move.to]));
-  const context = { files: new Set(files), moves: moveMap };
-  const rewrites = [];
-  for (const relative of files) {
-    if (!SOURCE_EXT.test(relative)) continue;
-    const destination = moveMap.get(relative) ?? relative;
-    const result = rewriteContent(readFileSync(path.join(pluginDir, relative), 'utf8'), relative, destination, context);
-    if (result.changes.length > 0) rewrites.push({ file: relative, to: destination, changes: result.changes, text: result.text });
-  }
-  return { pluginDir, files, moves, removals, rewrites, checklist: scanChecklist(pluginDir) };
-}
-
 function checklistLines(plan, items) { // shared by both modes
   const lines = [];
-  if (items.length > 0) {
+  const trackedDist = plan.noCommittedDist === true && plan.trackedDist === true;
+  if (items.length > 0 || plan.scripts.length > 0 || trackedDist) {
     lines.push('checklist: review these by hand (automation does not rewrite them):');
+    if (trackedDist) {
+      lines.push('checklist: dist is tracked by git; run "git rm -r --cached dist" and commit the .gitignore change');
+    }
+    for (const script of plan.scripts) {
+      lines.push(`checklist: ${script}: tracked script outside the migrated tree; port it by hand or pass --include-scripts`);
+    }
     for (const item of items) lines.push(`checklist: ${item.file}:${item.line}: ${item.text}`);
   }
   if (plan.files.some((r) => r.startsWith('client/src/') || r.startsWith('src/client/'))) {
@@ -282,15 +164,38 @@ export function formatPlan(plan) {
   for (const move of plan.moves) lines.push(`move: ${move.from} -> ${move.to}`);
   for (const removal of plan.removals) lines.push(`remove: ${removal} (regenerated as dist/client.js by the client build)`);
   for (const rewrite of plan.rewrites) for (const change of rewrite.changes) lines.push(`rewrite: ${rewrite.to}: ${change.from} -> ${change.to}`);
+  for (const rewrite of plan.packageRewrites ?? []) {
+    lines.push(`rewrite: package.json scripts.${rewrite.key}: ${rewrite.from} -> ${rewrite.to}`);
+  }
   if (plan.moves.length === 0 && plan.removals.length === 0 && plan.rewrites.length === 0) lines.push('migrate-layout: no moves needed (already migrated)');
   const rewritten = plan.rewrites.reduce((total, rewrite) => total + rewrite.changes.length, 0);
-  lines.push(`dry-run: would move ${plan.moves.length} file(s), remove ${plan.removals.length}, rewrite ${rewritten} specifier(s); init-ts-plugin --write would then prune package.json and emit starter files`);
+  let scaffoldNote;
+  if (plan.hostOnly) {
+    scaffoldNote = plan.noCommittedDist
+      ? 'init-ts-plugin --host-only --write --no-committed-dist would then prune package.json and emit the Host-only prepare-built scaffold'
+      : 'init-ts-plugin --host-only --write would then prune package.json and emit the Host-only scaffold';
+  } else {
+    scaffoldNote = plan.noCommittedDist
+      ? 'init-ts-plugin --write --no-committed-dist would then prune package.json and emit starter files with a prepare-built dist'
+      : 'init-ts-plugin --write would then prune package.json and emit starter files';
+  }
+  lines.push(`dry-run: would move ${plan.moves.length} file(s), remove ${plan.removals.length}, rewrite ${rewritten} specifier(s); ${scaffoldNote}`);
   lines.push(...checklistLines(plan, plan.checklist));
+  const destinations = new Set(plan.moves.map((move) => move.to));
+  for (const relative of plan.untracked ?? []) {
+    const blocks = untrackedBlocksMigration(relative, plan) || destinations.has(relative);
+    lines.push(`untracked: ${relative} (${blocks ? 'blocks --write' : 'ignored; outside the migration'})`);
+  }
+  if (plan.isGit === false) {
+    lines.push('tracking: not a git worktree; file tracking cannot be determined, scanning files on disk');
+  }
   return lines;
 }
 
-function git(pluginDir, args) { // git in the plugin directory
-  return spawnSync('git', ['-C', pluginDir, ...args], { encoding: 'utf8' });
+/** Format a path list for an error message, bounding long lists with a count. */
+function formatFileList(paths, limit = 10) {
+  if (paths.length <= limit) return paths.join(', ');
+  return `${paths.slice(0, limit).join(', ')} (+${paths.length - limit} more)`;
 }
 
 /** Fail before any move when the scaffold package id cannot be derived. */
@@ -325,7 +230,7 @@ function pruneEmptyDirs(pluginDir) {
 /**
  * Apply a plan: git mv each file, remove the root bundle, rewrite
  * specifiers, then delegate to writeScaffold.
- * @returns {{moved: number, rewrote: number, removed: string[], scaffold: object}}
+ * @returns {{moved: number, rewrote: number, removed: string[], packageScripts: number, scaffold: object}}
  */
 export function applyPlan(plan, options) {
   const { pluginDir } = plan;
@@ -334,11 +239,16 @@ export function applyPlan(plan, options) {
     throw new UsageError(`--write requires the plugin directory to be inside a git repository: ${pluginDir}`);
   }
   if (pending > 0) {
-    const status = git(pluginDir, ['status', '--porcelain', '--', '.']);
-    if (status.status !== 0) throw new UsageError(`cannot read git status in ${pluginDir}: ${(status.stderr ?? '').trim()}`);
-    if ((status.stdout ?? '').trim() !== '') {
-      const first = (status.stdout ?? '').trim().split('\n').slice(0, 3).join('; ');
-      throw new UsageError(`git worktree is not clean for ${pluginDir}; commit or stash before --write (first changes: ${first})`);
+    const dirty = trackedDirtyFiles(pluginDir);
+    if (dirty.length > 0) {
+      throw new UsageError(`git worktree is not clean for ${pluginDir}; commit or stash before --write (changed files: ${formatFileList(dirty)})`);
+    }
+    const destinations = new Set(plan.moves.map((move) => move.to));
+    const blocking = plan.untracked.filter((relative) => untrackedBlocksMigration(relative, options) || destinations.has(relative));
+    if (blocking.length > 0) {
+      throw new UsageError(
+        `git worktree has uncommitted changes blocking migration: ${formatFileList(blocking)}; commit or stash them (git stash -u) before --write`,
+      );
     }
   }
   preflightPackage(pluginDir, options.packageId);
@@ -365,8 +275,22 @@ export function applyPlan(plan, options) {
     writeFileSync(path.join(pluginDir, rewrite.to), rewrite.text, 'utf8');
     rewrote += rewrite.changes.length;
   }
-  const scaffold = writeScaffold({ pluginDir, packageId: options.packageId, entry: options.entry, out: options.out });
-  return { moved: plan.moves.length, rewrote, removed, scaffold };
+  const packageScripts = applyPackageScriptRewrites(pluginDir, plan.packageRewrites ?? []);
+  const scaffold = writeScaffold({
+    pluginDir,
+    packageId: options.packageId,
+    entry: options.entry,
+    out: options.out,
+    hostOnly: options.hostOnly === true,
+    noCommittedDist: plan.noCommittedDist === true,
+  });
+  return { moved: plan.moves.length, rewrote, removed, packageScripts, scaffold };
+}
+
+/** Files to scan after --write: tracked files when git knows them, else the tree walk. */
+function currentScanFiles(pluginDir) {
+  const lists = migrationFileLists(pluginDir);
+  return lists === null ? walkFiles(pluginDir) : lists.files;
 }
 
 /** Run the CLI and return the process exit code. */
@@ -377,16 +301,24 @@ export function main(argv = process.argv.slice(2)) {
     if (!existsSync(options.pluginDir) || !statSync(options.pluginDir).isDirectory()) {
       throw new UsageError(`plugin directory not found: ${options.pluginDir}`);
     }
-    const plan = buildPlan(options.pluginDir);
+    const plan = buildPlan(options.pluginDir, {
+      hostOnly: options.hostOnly,
+      noCommittedDist: options.noCommittedDist,
+      includeScripts: options.includeScripts,
+    });
     if (options.dryRun) { process.stdout.write(`${formatPlan(plan).join('\n')}\n`); return 0; }
     const result = applyPlan(plan, options);
     process.stdout.write(`migrate-layout: moved ${result.moved} file(s)\n`);
     process.stdout.write(`migrate-layout: rewrote ${result.rewrote} import specifier(s)\n`);
+    if (result.packageScripts > 0) process.stdout.write(`migrate-layout: rewrote ${result.packageScripts} package script(s)\n`);
     for (const removal of result.removed) process.stdout.write(`migrate-layout: removed ${removal} (regenerated as dist/client.js by the client build)\n`);
-    process.stdout.write(`scaffold: wrote ${result.scaffold.written.length} files for ${result.scaffold.packageId}\n`);
+    const modeLabel = options.hostOnly ? ' (host-only)' : '';
+    process.stdout.write(`scaffold: wrote ${result.scaffold.written.length} files for ${result.scaffold.packageId}${modeLabel}\n`);
     for (const entry of result.scaffold.pruned) process.stdout.write(`scaffold: pruned package.json ${entry.field} entry "${entry.entry}": ${entry.reason}\n`);
-    for (const entry of result.scaffold.warnings) process.stdout.write(`scaffold: warning package.json ${entry.field} "${entry.entry}": ${entry.reason}\n`);
-    for (const line of checklistLines(plan, scanChecklist(options.pluginDir))) process.stdout.write(`${line}\n`);
+    for (const entry of result.scaffold.warnings) process.stdout.write(`${scaffoldWarningLine(entry)}\n`);
+    for (const line of checklistLines(plan, scanChecklist(options.pluginDir, currentScanFiles(options.pluginDir)))) {
+      process.stdout.write(`${line}\n`);
+    }
     return 0;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -396,4 +328,4 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) process.exitCode = main();
+if (isMain()) process.exitCode = main();

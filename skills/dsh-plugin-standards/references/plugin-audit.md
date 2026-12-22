@@ -74,9 +74,11 @@ explains a `dirty` or `skipped` result.
 | `locale-ids` | `dsh-plugin-standards` | Dictionaries from the built client bundle or `locale/*.json`: exact `en`, `pt`, `es`, `zh` ids (rejecting `pt-BR`, `zh-CN` and others), equal flattened key sets. When `locale/` exists its files are validated even if the client bundle also carries dictionaries. A client UI with no dictionaries anywhere is reported. |
 | `client-controls` | `dsh-plugin-standards` | Client source has no raw `<select>`, `<button>` or `<input>` element or `h`/`create`/`createElement` factory for them, imports `@deepseek-ai/dsh-client-ui-primitives/client`, and uses the required native atoms when form metadata is available: `Switch` for boolean fields, `SegmentedTabs` for two or more tabs, `createSearchableSelect` or `SearchableSelect` plus `Menu` for model fields, and `Input` or `SettingsValueField` for non-boolean fields. Missing metadata is a warning, not a problem. |
 | `config-split` | `coding-standards` | When `config.json` exists, exactly one non-test source file reads or imports it. A `config.ts`/`config.js` module exporting `Config` is accepted at any depth. Without that export, a canonical module (plugin root or `src/config.*`) or a nested module declaring a schemastery-shaped schema under another name (imports schemastery, assigns `Schema.*`, or exports a schema-shaped object) is reported; another nested feature store module named `config.*` is silent. A registered settings slot (`plugins.bundle.config`, `plugins.row.config`, `settings.section`) with no module exporting `Config` anywhere is reported. |
-| `package-files` | `dsh-plugin-standards` | `package.json` `files` includes `dist` when `dist` exists or `main`/`exports` reference it, includes `config.json` when present, every exact `files` entry exists, and every `exports` target path exists or matches at least one file for wildcard targets. |
+| `config-duplication` | `coding-standards` | Warning, not a problem. Passes the discovered hand-written source files to the sibling `coding-standards/scripts/config-duplication/scan.mjs` scanner, which skips tests, fixtures, generated banners, declarations and minified files. A constant whose value appears in two or more different files is reported at each file and line with the value, the other `file:line` entries and a reminder to move shared limits or defaults to `config.json`. When the sibling scanner is not installed the rule adds one warning at `.` line 1 and the audit continues. |
+| `detached-method-cast` | `dsh-plugin-standards` | Warning, not a problem. In non-test hand-written source files after stripping comments and literals, finds `const`/`let`/`var name = object.method as <function type>` where the cast is visibly a function type (`(...) => ...`, a parenthesized arrow type or `Function`) and the variable is invoked bare as `name(...)` in the same file. Optional chains on the object (`svc?.method`) count. A variable only called through `name.call(...)` or `name.bind(...)`, or never invoked bare, is ignored. The warning names the method chain, the variable and the cast declaration line. |
+| `package-files` | `dsh-plugin-standards` | `package.json` `files` includes `dist` when `dist` exists or `main`/`exports` reference it, includes `config.json` when present, every exact `files` entry exists, and every `exports` target path exists or matches at least one file for wildcard targets. In prepare mode (non-empty `scripts.prepare` and a `.gitignore` that ignores `dist`), generated targets under `dist/` may be absent from disk: the `files` entry `dist`, exact `files` entries under `dist/`, exact `exports` targets under `dist/` and wildcard targets under `dist/` skip the existence check. The `files` requirement for `dist`, path escape checks, `config.json`, invalid JSON and all non-dist entries and targets are still checked. |
 | `lockfile-links` | `dsh-plugin-standards` | `package-lock.json`, when present, must parse as JSON and must not contain local link entries (`"link": true`) or `resolved` paths with `..` segments under `packages` or `dependencies`. Each finding points at the lockfile line and tells how to regenerate the lockfile from clean `node_modules`. A missing lockfile is silent. |
-| `dist-freshness` | `dsh-plugin-standards` | When `dist` exists and `package.json` references it through `main`, `types`, `exports` or `files`, every `dist` file must be tracked by git and match the working tree. Untracked or ignored files are problems with `dist file is not tracked by git; commit the build output`; modified, deleted, staged or added tracked files are problems with `committed dist differs from the working tree; run the build and commit dist (CI runs build and tests before audit)`. An untracked `dist` that the package does not reference, a missing git worktree and a failed git command are skipped with a warning. |
+| `dist-freshness` | `dsh-plugin-standards` | When `dist` exists and `package.json` references it through `main`, `types`, `exports` or `files`, every `dist` file must be tracked by git and match the working tree. Untracked or ignored files are problems with `dist file is not tracked by git; commit the build output`; modified, deleted, staged or added tracked files are problems with `committed dist differs from the working tree; run the build and commit dist (CI runs build and tests before audit)`. An untracked `dist` that the package does not reference, a missing git worktree and a failed git command are skipped with a warning. In prepare mode the check returns `{ status: "skipped", message: "dist is generated by prepare; skipped committed dist freshness check" }`; untracked dist files are not reported, and tracked files under `dist` become a warning at `dist` line 1 (`dist is tracked by git in prepare mode; run "git rm -r --cached dist" and commit the .gitignore change`), never a problem. |
 
 ## Limits
 
@@ -95,13 +97,32 @@ explains a `dirty` or `skipped` result.
   `npm test` or `npm run build`, then run the audit in CI before committing or
   diffing. It reports tracked changes and, when `package.json` references
   `dist`, untracked or ignored files. A missing worktree or failed git command
-  leaves `distFreshness.status` at `skipped` with a warning.
+  leaves `distFreshness.status` at `skipped` with a warning. In prepare mode
+  the rule skips the committed freshness check entirely and only warns when
+  `dist` is still tracked; it does not verify generated output. Run
+  `npm run build` or `npm test` before `scripts/check-plugin.mjs` in that
+  mode, because `form-schema` and `client-bundle` still read `dist/`.
 - `lockfile-links` parses the lockfile as JSON and uses a raw text search for
   the approximate line. It does not validate registry versions or integrity
   hashes.
 - `config-split` recognizes imports, `require`, `new URL('...config.json')` and
   `readFileSync`/`readFile` calls. A loader that builds the path indirectly is
   not detected.
+- `detached-method-cast` is lexical: it matches `const`/`let`/`var`
+  declarations cast to a visibly function type and a bare `name(...)` call in
+  the same non-test source file. It does not catch inline
+  `(svc.method as ...)(...)` casts, type aliases that hide the function shape,
+  or a bare call in another file.
+- `config-duplication` is warning-only and heuristic. It relies on a tunable
+  name vocabulary to tell limits from domain constants, evaluates arithmetic
+  equivalence only for pure numeric literals (for example `512 * 1024` equals
+  `524288`), and skips trivial values, messages and domain constants. A
+  missing sibling scanner becomes a warning and never fails the audit.
+- The audit and the compliance suite do not check GitHub branch protection
+  required status checks. After changing a workflow job name or matrix, run
+  `scripts/check-required-checks.mjs <owner>/<repo>` and follow the Protected
+  branches and check-context migration section in
+  [build-and-ci.md](build-and-ci.md).
 
 ## One-command compliance suite
 
@@ -140,12 +161,34 @@ Required-check matrix:
 | `audit` | Always | in-process `auditPlugin()` | Problems fail the check; includes `agents-index` and `lockfile-links`. |
 | `form-schema` | `package.json` declares `dsh.client` or `exports["./client"]`, or `dist/client.js`/`client.js` exists | `check-form-schema.mjs --json` with the forwarded options | Exit `1` problems fail the check. Exit `2` becomes a `required-check-skipped` problem on a required check; on an optional check it is a skip with the reason. |
 | `client-bundle` | `src/client/entry.ts` exists or `--entry` is given | `build-client.mjs --check` with resolved entry, out and id | Exit `1` fails with `client-bundle-stale` at the output path. Exit `2` is an environment error and makes the suite exit `2`. A declared client with no entry and no `dist/client.js` bundle fails with `required-check-skipped`. Hand-written `client.js` or pre-built `dist/client.js` without an entry skips as optional. |
-| `scaffold` | Any `tsconfig*.json` exists, or `src/client/entry.ts` exists and the package declares a client | `init-ts-plugin.mjs <plugin-dir> --check --json` | Exit `1` problems fail the check. Exit `2` is an environment error and makes the suite exit `2`. A missing helper is a failed required check with `required-check-skipped`. |
+| `scaffold` | Any root `tsconfig*.json` exists, `src/client/entry.ts` exists, or `package.json` declares a client (`dsh.client` or `exports["./client"]`) | `init-ts-plugin.mjs <plugin-dir> --check --json`, adding `--host-only` when the package declares no client and no client entry exists | Exit `1` problems fail the check. Exit `2` is an environment error and makes the suite exit `2`. A missing helper is a failed required check with `required-check-skipped`. |
 
 Optional checks that do not apply are skipped with a reason. A required check
 that cannot run (required skip or load error) produces a
 `{ rule: "required-check-skipped", message }` problem in that check and in the
 flattened problems list; the suite reports `ok: false`.
+
+For a Host-only plugin (no `dsh.client`, no `exports["./client"]`, no
+`src/client/entry.ts`) the scaffold check runs in Host-only mode and passes
+when the three root tsconfig files, the workflow and the Host-only
+`package.json` fields match. A clean Host-only run reports `audit` passed,
+`form-schema` skipped (`package declares no browser client and no client
+bundle exists`), `client-bundle` skipped (`no client entry or bundle`) and
+`scaffold` passed.
+
+For a prepare-built plugin (`init-ts-plugin.mjs --no-committed-dist`, alone
+or with `--host-only`) the scaffold check validates `scripts.prepare`
+`npm run build`, `.gitignore` ignoring `dist` and the no-dist workflow without
+an extra flag: `init-ts-plugin.mjs --check` auto-detects prepare mode when
+`scripts.prepare` and the dist ignore are both present, and reports the
+missing piece when only one signal exists. The audit accepts generated dist
+targets that are absent from disk and returns `distFreshness.status`
+`skipped` with `dist is generated by prepare; skipped committed dist
+freshness check`; tracked `dist` files add a warning, not a problem.
+`form-schema` and `client-bundle` still need a built `dist/`, so run
+`npm run build` or `npm test` (whose `pretest` builds) before
+`scripts/check-plugin.mjs`. The audit alone does not fail `package-files` for
+missing generated dist targets on a fresh checkout.
 
 JSON shape:
 
@@ -260,6 +303,8 @@ choices.
   control detection.
 - `scripts/audit/content.mjs`: locale ids, client controls and config split
   rules.
+- `scripts/audit/warnings.mjs`: detached method cast and config duplication
+  warning rules.
 - `scripts/audit/package.mjs`: package files/exports, lockfile links and dist
   freshness rules.
 - `scripts/check-plugin.mjs`: CLI and option parsing for the one-command
@@ -270,5 +315,21 @@ choices.
   error and JSON parsing helpers.
 - `scripts/check-plugin/format.mjs`: text output formatting for check lines,
   findings and summaries.
+- `scripts/check-required-checks.mjs`: read-only CLI, option parsing and usage
+  for the workflow context and branch protection check.
+- `scripts/check-required-checks/workflow.mjs`: workflow YAML job and node
+  matrix parser that derives expected status check contexts.
+- `scripts/check-required-checks/protection.mjs`: required-context fixture
+  parsing, read-only `gh api` GET, context comparison and PATCH command
+  formatting.
 - `scripts/form-schema/load.mjs`: bundle evaluation and locale loading shared
   with [form-schema.md](form-schema.md).
+- `scripts/scaffold/templates.mjs`: canonical tsconfig, workflow and package
+  constants used by the scaffold.
+- `scripts/scaffold/package.mjs`: pure `package.json` merge and validation
+  helpers shared by the scaffold and audit.
+- `scripts/scaffold/client-test.mjs`: client entry detection and starter
+  client test rendering for the scaffold.
+- `scripts/scaffold/write.mjs`: scaffold write and check implementation.
+- `scripts/migrate/plan.mjs`: migration planning, tracked-file and rewrite
+  helpers for `migrate-layout.mjs`.

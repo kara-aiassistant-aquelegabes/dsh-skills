@@ -129,33 +129,36 @@ test('a JS plugin without a client skips optional checks and exits 0', () => {
   assert.deepEqual(parsed.warnings, []);
 });
 
-test('a clean client plugin passes audit and form-schema and skips optional checks', () => {
+test('a client plugin without scaffold passes audit and form-schema and fails the required scaffold check', () => {
   const root = clientFixture();
   const text = run(root, ['.']);
-  assert.equal(text.status, 0, text.stderr);
+  assert.equal(text.status, 1);
   assert.match(text.stdout, /^audit: ok \(1 source files\); dist freshness skipped$/mu);
   assert.match(text.stdout, /^form-schema: ok$/mu);
   assert.match(text.stdout, /^client-bundle: skipped \(pre-built dist\/client\.js/mu);
-  assert.match(text.stdout, /^scaffold: skipped \(no tsconfig/mu);
-  assert.match(text.stdout, /^ok: no problems found \(4 checks: 2 passed, 2 skipped\)$/mu);
+  assert.match(text.stdout, /^scaffold: failed \(\d+ problem\(s\)\)$/mu);
+  assert.match(text.stderr, /1 check\(s\) failed$/mu);
   assert.match(text.stderr, /^warning: audit: dist:1: dist-freshness \(dsh-plugin-standards\)/mu);
   const json = run(root, ['.', '--json']);
-  assert.equal(json.status, 0, json.stderr);
+  assert.equal(json.status, 1);
   const parsed = JSON.parse(json.stdout);
-  assert.equal(parsed.ok, true);
+  assert.equal(parsed.ok, false);
   const checks = checksByName(parsed);
   assert.equal(checks.audit.status, 'passed');
   assert.equal(checks['form-schema'].status, 'passed');
   assert.equal(checks['form-schema'].required, true);
   assert.equal(checks['client-bundle'].status, 'skipped');
-  assert.equal(checks.scaffold.status, 'skipped');
+  assert.equal(checks.scaffold.required, true);
+  assert.equal(checks.scaffold.status, 'failed');
   assert.equal(parsed.warnings.length, 1);
   assert.equal(parsed.warnings[0].check, 'audit');
   assert.equal(parsed.warnings[0].rule, 'dist-freshness');
-  assert.deepEqual(parsed.summary, { checks: 4, passed: 2, failed: 0, skipped: 2, problems: 0, warnings: 1 });
+  const { passed, failed, skipped, warnings } = parsed.summary;
+  assert.deepEqual({ passed, failed, skipped, warnings }, { passed: 2, failed: 1, skipped: 1, warnings: 1 });
+  assert.equal(parsed.summary.problems, checks.scaffold.problems.length);
 });
 
-test('a built client passes audit, form-schema and client-bundle without scaffold', () => {
+test('a built client passes audit, form-schema and client-bundle and fails the required scaffold check', () => {
   const root = newRoot('bundle');
   const pkg = { name: '@test/bundle-plugin', version: '1.0.0', type: 'module', main: 'dist/index.js', exports: { '.': './dist/index.js' }, files: ['dist'] };
   write(root, 'package.json', JSON.stringify(pkg, null, 2));
@@ -176,16 +179,20 @@ test('a built client passes audit, form-schema and client-bundle without scaffol
   );
   assert.equal(built.status, 0, built.stderr);
   const json = run(root, ['.', '--json']);
-  assert.equal(json.status, 0, json.stderr);
+  assert.equal(json.status, 1);
   const parsed = JSON.parse(json.stdout);
-  assert.equal(parsed.ok, true);
+  assert.equal(parsed.ok, false);
   const checks = checksByName(parsed);
   assert.equal(checks.audit.status, 'passed');
   assert.equal(checks['form-schema'].status, 'passed');
   assert.equal(checks['client-bundle'].required, true);
   assert.equal(checks['client-bundle'].status, 'passed');
-  assert.equal(checks.scaffold.status, 'skipped');
-  assert.deepEqual(parsed.summary, { checks: 4, passed: 3, failed: 0, skipped: 1, problems: 0, warnings: 1 });
+  assert.equal(checks.scaffold.required, true);
+  assert.equal(checks.scaffold.status, 'failed');
+  assert.ok(checks.scaffold.problems.some((problem) => problem.rule === 'file-missing' && problem.file === 'tsconfig.base.json'), JSON.stringify(checks.scaffold));
+  const { passed, failed, skipped, warnings } = parsed.summary;
+  assert.deepEqual({ passed, failed, skipped, warnings }, { passed: 3, failed: 1, skipped: 0, warnings: 1 });
+  assert.equal(parsed.summary.problems, checks.scaffold.problems.length);
 });
 
 test('a client plugin without FIELDS fails the required form-schema check', () => {
@@ -213,7 +220,8 @@ test('a client plugin without FIELDS fails the required form-schema check', () =
   const problem = parsed.problems.find((item) => item.check === 'form-schema');
   assert.ok(problem, JSON.stringify(parsed));
   assert.equal(problem.rule, 'required-check-skipped');
-  assert.equal(parsed.summary.failed, 1);
+  assert.equal(checksByName(parsed).scaffold.status, 'failed');
+  assert.equal(parsed.summary.failed, 2);
 });
 
 test('a declared client without an entry or bundle fails client-bundle', () => {
@@ -366,10 +374,12 @@ test('form-schema options pass through to the checker', () => {
     '--locales',
     'test/metadata.mjs',
   ]);
-  assert.equal(json.status, 0, json.stderr);
+  assert.equal(json.status, 1);
   const parsed = JSON.parse(json.stdout);
-  assert.equal(parsed.ok, true);
-  assert.equal(checksByName(parsed)['form-schema'].status, 'passed');
+  assert.equal(parsed.ok, false);
+  const checks = checksByName(parsed);
+  assert.equal(checks['form-schema'].status, 'passed');
+  assert.equal(checks.scaffold.status, 'failed');
 });
 
 test('usage errors exit 2 and help exits 0', () => {

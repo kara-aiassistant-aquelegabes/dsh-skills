@@ -8,8 +8,8 @@ references, helpers, and copyable components an agent needs to apply it.
 
 | Skill | Problem it solves |
 |---|---|
-| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI and Host halves drift: TypeScript plugins without a canonical scaffold, existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, sidebar pages without a way back to settings, client bundles that drift from source, form metadata that disagrees with the Host Config schema, host services re-invented or `any`-typed instead of reading the narrow context, and plugin upgrades that leave no mounted generation. This skill sets the compliance, visibility, settings, component, panel action, sidebar, localization and host-service typing rules, lists the native components to reuse, supplies the missing components, and ships client bundling, client test harness, TypeScript plugin scaffold, form parity, plugin audit, build/CI, host-service typing and live-reload helpers. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
-| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, Python code has no PEP 8 baseline or audit, immutable configuration and user-managed settings are mixed together, and growing folders have no function index, so finding one function means reading a whole file. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, Python and PEP 8, the `config.json` versus `config.ts`/`config.js` split, `AGENTS.md` indexes with a generator script, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
+| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI and Host halves drift: TypeScript plugins without a canonical client or Host-only scaffold, committed build output and tag installs that fail without `prepare` allowlists, existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, sidebar pages without a way back to settings, client bundles that drift from source, form metadata that disagrees with the Host Config schema, partial Config entries whose absent arrays get materialized, host services re-invented or `any`-typed instead of reading the narrow context, detached host method casts that lose their receiver, and plugin upgrades that leave no mounted generation. This skill sets the compliance, visibility, settings, component, panel action, sidebar, localization and host-service typing rules, lists the native components to reuse, supplies the missing components, and ships client bundling, client test harness, Host integration testing, client and Host-only TypeScript plugin scaffold, layout migration, form parity, plugin audit warnings, protected-branch check migration, build/CI, host-service typing and live-reload helpers. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
+| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, Python code has no PEP 8 baseline or audit, immutable configuration and user-managed settings are mixed together, duplicated limits hide in several modules, growing folders have no function or folder-index navigation, and tests depend on host binaries. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, Python and PEP 8, the `config.json` versus `config.ts`/`config.js` split, constant-duplication detection, `AGENTS.md` function and folder indexes with a generator script, hermetic test fixtures, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
 
 ## Installing
 
@@ -52,7 +52,10 @@ TypeScript and Python files; Python folders use Python 3.10 or newer and do
 not need TypeScript. With `--write --fill-from-comments`, it harvests a
 missing JavaScript or TypeScript description from `@returns` text or a
 detached comment above the function and inserts it as a one-line summary in
-the source; Python files are not rewritten.
+the source; Python files are not rewritten. In recursive mode it maintains a
+`folder-indexes` managed block in the root and ancestor `AGENTS.md` files
+listing the generated folder indexes, and `--check` fails when a folder index
+has no link in its nearest ancestor or stale block entries remain.
 
 `coding-standards` ships the Python audit at
 `skills/coding-standards/scripts/audit-python.mjs`. It checks the PEP 8
@@ -68,23 +71,42 @@ TypeScript port it rewrites the mechanical subset of JSDoc `@param` and
 punch list to fix against the project's type modules. The workflow is in
 `skills/coding-standards/references/typescript-javascript.md`.
 
-`dsh-plugin-standards` ships six helpers for plugin work:
+`coding-standards` ships the constant duplication scanner at
+`skills/coding-standards/scripts/config-duplication.mjs`. It reports numeric
+and string constants with the same value across hand-written source files,
+recognizing arithmetic forms such as `512 * 1024` and `524288`, so shared
+limits and defaults can move to `config.json`. The scanner is warning-only
+and is also surfaced by the plugin audit as the `config-duplication` warning.
+
+`dsh-plugin-standards` ships seven helpers for plugin work:
 `scripts/check-plugin.mjs` runs the compliance suite in one command (the
 static audit, form schema parity, client bundle freshness and TypeScript
 scaffold check, with required checks that cannot run reported as problems);
 `scripts/build-client.mjs` wraps an esbuild client bundle in the lazy-CJS
 registration, checks it with `--check` and emits a vendored copy with embedded
 defaults; `scripts/init-ts-plugin.mjs` writes or checks the TypeScript plugin
-scaffold, including the vendored build script, tsconfig files, CI workflow,
-merged `package.json` fields and a starter client bundle test pair emitted
-only when absent; `scripts/migrate-layout.mjs` moves an existing JavaScript
-plugin into that layout (`git mv`, specifier rewrites, a hand-fix checklist)
-and then delegates the scaffold write; `scripts/check-form-schema.mjs` compares the
-client form metadata with the Host `Config` schema and the four locale
-dictionaries; and `scripts/audit-plugin.mjs` runs the mechanical compliance
-checks of both skills in one pass, including git dist freshness and lockfile
-local-link detection. The plugin test harness starts at
+scaffold in client or `--host-only` mode, with optional `--no-committed-dist`
+prepare mode (a `prepare` script, `.gitignore` dist entry and a workflow
+without the committed-dist check), including the vendored build script,
+tsconfig files, CI workflow, merged `package.json` fields with `engines.dsh`
+and a starter client bundle test pair emitted only when absent;
+`scripts/migrate-layout.mjs` moves an existing JavaScript plugin into that
+layout (`git mv`, tracked-file plan, bounded worktree guard, specifier
+rewrites, `--include-scripts`, `--host-only`, `--no-committed-dist` and a
+hand-fix checklist) and then delegates the scaffold write;
+`scripts/check-form-schema.mjs` compares the client form metadata with the
+Host `Config` schema and the four locale dictionaries;
+`scripts/check-required-checks.mjs` is a read-only helper that compares
+workflow job contexts with protected-branch required checks and prints the
+handover `PATCH` commands; and `scripts/audit-plugin.mjs` runs the mechanical
+compliance checks of both skills in one pass, including git dist freshness,
+prepare mode, lockfile local-link detection and the detached-method-cast and
+config-duplication warnings. The plugin test harness starts at
 `assets/client-test-harness.ts`, copied into the plugin's `test/` folder. The
+Host integration test reference is
+`skills/dsh-plugin-standards/references/host-testing.md`, and
+`references/build-and-ci.md` documents the build, prepare and dsh-web package
+patterns. The
 helpers resolve `esbuild`, `typescript` or `agents-index.mjs` from the target
 project, the current directory or a `dsh-skills` clone, and the clone's
 `npm install` provides the pinned dev dependencies.

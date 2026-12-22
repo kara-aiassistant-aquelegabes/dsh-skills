@@ -31,9 +31,44 @@ tsconfig.test.json    test typecheck
   extension. Tests import compiled output instead: Host tests import
   `../dist/*.js`, client tests drive `dist/client.js` through the harness, and
   direct `.ts` imports are for test/harness files and type-only `src/` types.
-- Keep the four tsconfig files at the repository root. Each one has a single
-  job so the Host build, the browser bundle, and the tests do not inherit
-  settings meant for another target.
+- Keep the tsconfig files at the repository root: four in client mode, three
+  in Host-only mode. Each one has a single job so the Host build, the browser
+  bundle, and the tests do not inherit settings meant for another target.
+
+### Host-only layout
+
+A plugin with no browser client uses the same layout without the client half:
+no `src/client/`, no `tsconfig.client.json`, no `scripts/build-client.mjs`, no
+`dist/client.js`, no `test/client-harness.ts` or `test/client.test.ts`, and
+neither `exports["./client"]` nor `dsh.client` in `package.json`. Keep the
+three tsconfig files at the repository root: `tsconfig.base.json`,
+`tsconfig.build.json` and `tsconfig.test.json`. The build config still
+excludes `src/client/**`, which matches nothing when the directory is absent.
+
+The Host-only `package.json` scripts run no client bundler:
+
+```json
+{
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "pretest": "npm run build",
+    "test": "npm run typecheck && node --test test/*.test.ts"
+  }
+}
+```
+
+A Host-only package pins only `@types/node` and `typescript` in
+`devDependencies` and does not add `@types/react` or `esbuild`. Its `exports`
+keeps `.` with `types` before `default`, `./package.json` and any extra
+entries, with no `./client` entry. A `package.json` that still declares
+`exports["./client"]` or `dsh.client` fails the Host-only scaffold check.
+Pass `--host-only` to `init-ts-plugin.mjs` and `migrate-layout.mjs`;
+`init-ts-plugin.mjs --check` without the flag detects Host-only when no client
+signal is declared, `src/client/entry.ts` is absent and a root tsconfig
+exists. `check-plugin.mjs` requires the scaffold check for a Host-only plugin
+and runs it in Host-only mode; `form-schema` and `client-bundle` skip with
+their existing no-client reasons.
 
 ## The four tsconfig roles
 
@@ -165,25 +200,94 @@ imports). It is not a general direct-import endorsement.
 
 ## Committed dist versus prepare and allowBuilds
 
-Profile pins resolve as `github:<owner>/<repo>#v<version>`. A GitHub tag
-install is a git dependency: pnpm copies its source and does not run its build
-scripts unless the profile allows them through `allowBuilds`. Without that
-permission a `prepare` script is skipped, so a plugin that gitignores `dist/`
-installs with no entry file and fails at import. For git sources pnpm 11.21+
-matches an `allowBuilds` key shaped like
-`<package>@git+https://github.com/<owner>/<repo>.git`; a bare package name does
-not authorize the build.
+A plugin can ship `dist/` in git or let `prepare` build it at install time.
+The upstream [`dsh-web`](https://github.com/zhu1090093659/dsh-web) repository
+uses the uncommitted build pattern: `packages/*/lib/` is gitignored,
+`prepare` and `build` scripts generate it with `tsgo` and `tsdown`, and
+release CI runs `pnpm build` before `pnpm -r publish`, so published npm
+tarballs carry `lib/` while git does not. Its repository also contains
+Host-only packages and declares DSH runtime compatibility with
+`dsh.engines.dsh`. DSH 0.3.0-rc.1 reads top-level `engines.dsh` first and
+falls back to `@deepseek-ai/dsh*` peerDependencies when it is absent
+(verified in
+`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-app-boot/lib/index.js`
+and `docs/user/develop/basic/publish.md`), so `dsh.engines.dsh` is not read
+by this runtime.
+
+Plugin repositories install from a GitHub tag with npm tooling, which changes
+the trade-offs:
+
+- **Profile pins.** `github:<owner>/<repo>#v<version>` resolves as a git
+  dependency.
+- **pnpm 10.34.9 probe with Node v24.24.0.** A git-hosted dependency with a
+  `prepare` script installs only when `onlyBuiltDependencies` in the profile's
+  `pnpm-workspace.yaml` contains the exact key
+  `<package>@git+https://github.com/<owner>/<repo>.git#<40-char commit>`.
+  Each new commit or tag changes the key. The `allowBuilds` map is pnpm 11
+  syntax and pnpm 10.34.9 does not recognize it, even though the DSH
+  0.3.0-rc.1 failure hint names `allowBuilds`.
+- **Failure text.** Without the key pnpm aborts the install with
+  `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`:
+
+  ```text
+  ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED Failed to prepare git-hosted package fetched from "...": The git-hosted package "<name>@<version>" needs to execute build scripts but is not in the "onlyBuiltDependencies" allowlist.
+  ```
+
+  The error prints the exact key to add for the current commit, for example
+  `"<package>@git+https://github.com/<owner>/<repo>.git#<40-char commit>"`. Add
+  it to `onlyBuiltDependencies` in the profile's `pnpm-workspace.yaml` and run
+  `pnpm -C <profile> install` again. A new tag needs a new key. Do not edit
+  the plugin repository to silence the error.
+- **Install requirements.** The prepare build needs the plugin's
+  `devDependencies`, the Node toolchain and network access at install time,
+  and the build must work on the user machine.
+- **Release tarball alternative.** `npm pack` runs `prepare`, writes `dist/`
+  and includes it in the tarball. A probe on a source-only clone produced
+  `package/dist/index.js` and `package/package.json`. Attach the tarball to a
+  GitHub Release and pin its `https://...tgz` URL in the profile; DSH install
+  specs accept `.tgz` tarball URLs. A probe installed that tarball with pnpm
+  10.34.9 and an empty `onlyBuiltDependencies`, and the entry imported
+  normally. That avoids the build allowlist at the cost of a different
+  update flow: the DSH git update path does not apply to tarball bundles, so
+  each release uploads a new asset and the profile changes its pinned URL.
 
 | Approach | Install behavior | Trade-off |
 |---|---|---|
 | Commit `dist/` | The tag ships ready Host output and browser bundle; install only fetches it | Generated files in history, kept honest by CI |
-| Gitignore `dist/` with `prepare` | Build runs at install only when build scripts are allowed | Needs `allowBuilds` in every profile, the toolchain and dependencies at install time, and a working build on the user machine |
+| Gitignore `dist/` with `prepare` | Build runs at install only when the profile lists the exact pnpm git dependency key | Needs `onlyBuiltDependencies` in every profile, the toolchain, devDependencies and network at install time; a new tag needs a new key |
+| Release tarball | `npm pack` builds `dist/` and the profile installs the `.tgz` URL | No build allowlist, but a release asset and a different update flow |
 
-Recommendation for a GitHub tag-pinned DSH plugin: commit `dist/` and do not
-rely on `prepare`. Run `npm run build` after editing `src/`, commit the updated
-`dist/`, and let CI prove that the committed output matches the source. A
-manual release flow runs the build before creating the annotated tag and the
-GitHub Release.
+Recommendation for a GitHub tag-pinned DSH plugin: commit `dist/` by default,
+because installs stay offline and reproducible. Use
+`init-ts-plugin.mjs --write --no-committed-dist` when the repository should
+not carry generated output, and treat the profile `onlyBuiltDependencies`
+key as part of every release. A manual release flow runs the build before
+creating the annotated tag and the GitHub Release.
+
+## Patterns from dsh-web
+
+Adopted from [`dsh-web`](https://github.com/zhu1090093659/dsh-web):
+
+- Uncommitted build output generated by `prepare`, with the build output
+  ignored in git and `dist` kept in `files`.
+- Host-only packages: the `--host-only` scaffold, with no client files,
+  exports or toolchain pins.
+- CI building from source: `npm ci` and `npm test`, where `pretest` runs the
+  build.
+- A canonical DSH runtime declaration in top-level `engines.dsh`.
+
+Not adopted, and why:
+
+- `tsdown` and `tsgo` with the shared build preset. Our scaffold vendors
+  `scripts/build-client.mjs` and compiles the Host with `tsc`.
+- npm registry publishing as the distribution flow. Our plugins install from
+  GitHub tags or release tarballs.
+- The root alias bundle, which is specific to the dsh-web monorepo.
+- `vitest` as the test runner. Our tests run with `node --test` on Node 24
+  type stripping.
+- `dsh.engines.dsh`. DSH 0.3.0-rc.1 does not read it; it reads top-level
+  `engines.dsh` first and falls back to `@deepseek-ai/dsh*`
+  peerDependencies.
 
 ## package.json
 
@@ -217,7 +321,7 @@ for a tag-installed plugin:
     "CHANGELOG.md",
     "LICENSE"
   ],
-  "engines": { "node": ">=24" },
+  "engines": { "node": ">=24", "dsh": ">=0.3.0-rc.1" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": { "platform": "web", "immediately": true }
@@ -241,17 +345,31 @@ for a tag-installed plugin:
   `exports` conditions ordered with `types` before `default`.
 - Expose `./client` because the Host references the browser bundle through the
   package entry; `dsh.client` declares the web client half. A plugin with a
-  settings page follows [settings-pages.md](settings-pages.md).
+  settings page follows [settings-pages.md](settings-pages.md). A Host-only
+  plugin declares neither and pins only `@types/node` and `typescript`.
 - `files` must include `dist` and every runtime resource loaded by path:
   `config.json`, `cordis.patch.yml`, locale JSON, the icon, and the repository
   docs you want shipped. `package.json` itself is always included as package
   metadata, so generated code may read it with
   `new URL('../package.json', import.meta.url)` for the version string.
+- `engines.dsh` declares the DSH runtime range. The scaffold writes
+  `>=0.3.0-rc.1` when absent, preserves an existing value and validates a
+  string matching `/^>=\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/`. DSH
+  0.3.0-rc.1 reads top-level `engines.dsh` first and falls back to
+  `@deepseek-ai/dsh*` peerDependencies only when it is absent. Do not copy
+  `dsh.engines.dsh` from dsh-web; the 0.3.0-rc.1 runtime does not read it.
 - Declare the DSH packages the Host supplies in `peerDependencies` (the real
   plugin uses `"*"`) and also list exact, pinned copies in `devDependencies`.
   The dev copies supply types and modules for standalone `tsc` and tests; the
   peers state the runtime contract. Update both when moving the host runtime,
   and pin the dev copies without `^` or `~` so the lockfile is reproducible.
+- Do not add `peerDependencies["@deepseek-ai/dsh"]` automatically. dsh-web
+  uses that peer convention, but our plugin repositories use npm, and npm 7+
+  auto-installs a non-optional peer, which would drag the full
+  `@deepseek-ai/dsh` CLI into every plugin dev install. In an npm repository
+  declare that peer only together with
+  `peerDependenciesMeta["@deepseek-ai/dsh"] = { "optional": true }`, or use a
+  pinned `devDependencies` entry instead.
 - Set `skipLibCheck: true` in the base config. The published declarations of
   the DSH peers reach imports such as `@deepseek-ai/dsh-attachment` and
   `@deepseek-ai/dsh-package-manifest`, which this plugin does not install.
@@ -270,6 +388,40 @@ node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --write
 node <skill-dir>/scripts/init-ts-plugin.mjs <plugin-dir> --check
 ```
 
+Client mode is the default. Add `--host-only` to write or check the Host-only
+scaffold, which emits `tsconfig.base.json`, `tsconfig.build.json`,
+`tsconfig.test.json` and `.github/workflows/test.yml` only, skips
+`scripts/build-client.mjs` and the starter client test pair, removes
+`exports["./client"]` and `dsh.client` from `package.json`, and pins only the
+Host-only toolchain. Existing client files on disk are not deleted
+automatically. `--check` without `--host-only` auto-detects the mode from the
+package client signals, `src/client/entry.ts` and root tsconfig files.
+
+Add `--no-committed-dist` for a prepare-built plugin, alone or with
+`--host-only`. `--write --no-committed-dist` adds
+`"prepare": "npm run build"` to the `package.json` scripts (the canonical
+`build`, `typecheck`, `pretest` and `test` scripts stay in client or Host-only
+form), appends `dist/` to `.gitignore` when no existing line already ignores
+dist (creating `.gitignore` when missing and preserving all existing content),
+and writes the workflow variant with the lockfile guard, `npm ci` and
+`npm test` but without the committed dist step. `dist` stays in `files`
+because npm and pnpm packing still need it. The command never deletes `dist/`
+from disk. When `git ls-files -- dist` lists tracked files, `--write` prints
+`scaffold: warning dist is tracked by git; run "git rm -r --cached dist" and
+commit the .gitignore change` and returns the same warning in the `warnings`
+array with `--json` (the entry carries `source: "git"`, `field: "git"` and
+`entry: "dist"`). Run `git rm -r --cached dist` and commit the ignore change
+to untrack the output.
+
+`--check --no-committed-dist` validates prepare mode: `scripts.prepare` is
+`npm run build`, `.gitignore` ignores dist (`gitignore-dist`), and the
+workflow matches the no-dist template. Without the flag, `--check` selects
+prepare mode when both `scripts.prepare` and a dist ignore are present,
+committed mode when neither is present, and reports the missing piece when
+only one signal exists: `scripts.prepare is missing; add "prepare": "npm run
+build" or remove the dist ignore` or `.gitignore does not ignore dist; add
+dist/ or remove scripts.prepare`.
+
 ### Migrating an existing JavaScript plugin
 
 `scripts/migrate-layout.mjs` moves a living JavaScript plugin into the
@@ -281,14 +433,44 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --dry-run
 node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
 ```
 
-- `--dry-run` prints the plan and touches nothing. `--write` requires the
-  plugin directory to be inside a git repository with a clean worktree for
-  that directory when moves are pending, and exits `2` otherwise, before
-  anything moves. A second `--write` on a migrated tree is a no-op success.
+- `--dry-run` prints the plan and touches nothing. In a git worktree the plan,
+  moves, rewrites and checklist use tracked files only (`git ls-files`);
+  untracked non-ignored files are listed at the end as
+  `untracked: <path> (ignored; outside the migration)`, or `(blocks --write)`
+  when they sit in a moved path or destination; they are never moved or
+  rewritten. Outside git only `--dry-run` is allowed and the tree walk cannot
+  tell tracked files from scratch. `--write` requires the plugin directory to
+  be inside a git repository with no tracked modifications, deletions or
+  staged changes under the plugin directory when moves are pending, and exits
+  `2` otherwise, before anything moves. Untracked files inside the moved or
+  replaced paths (`lib/`, `client/` and root `client.js` in client mode,
+  convertible `test/` files, `scripts/` with `--include-scripts`, or an
+  existing move destination) also block `--write`; the error names every
+  blocking file and suggests `git stash -u` or moving them out. Untracked
+  files outside those paths do not block. A second `--write` on a migrated
+  tree is a no-op success.
 - Moves use `git mv`: `lib/` to `src/`, `client/src/` to `src/client/` with
   `index.*` renamed to `entry.ts`, every `.js`/`.mjs` source under those
   trees and every file under `test/` to `.ts`, and the root `client.js`
   removed with `git rm` (the build regenerates it as `dist/client.js`).
+  `--host-only` moves `lib/` and `test/` only, rejects a tree that still has
+  `client/src/` or root `client.js` with exit `2`, and delegates
+  `init-ts-plugin --host-only --write` instead of the client scaffold.
+  `--no-committed-dist` passes through to the delegated
+  `init-ts-plugin --write --no-committed-dist`; the dry-run note names the
+  prepare-built scaffold and, when `dist` is tracked by git, the checklist
+  adds `git rm -r --cached dist`.
+- Tracked `scripts/*.mjs` and `scripts/*.js` are not converted by default:
+  each one is named in the checklist as
+  `checklist: scripts/spike.mjs: tracked script outside the migrated tree; port it by hand or pass --include-scripts`.
+  With `--include-scripts` they move to `.ts`, relative imports of `lib/`
+  become `../dist/*.js`, imports between moved scripts become `.ts`
+  specifiers (Node 24 type stripping does not map `.js` to `.ts`), and
+  `package.json` script commands that name a converted script (including
+  `./scripts/...` forms and trailing arguments) are rewritten before the
+  scaffold merge. `scripts/build-client.mjs` is scaffold-owned and never
+  converted. Textual references to `scripts/*.mjs` or `scripts/*.js` that
+  automation leaves alone appear in the checklist.
 - Only relative specifiers in import, export-from and dynamic import
   positions are rewritten. Tests importing `lib/` now import `../dist/*.js`;
   internal Host specifiers gain or keep `.js` (NodeNext); client-internal
@@ -302,16 +484,22 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   `coding-standards` JSDoc-to-TypeScript converter covers the mechanical
   subset).
 
-- `--write` writes the four tsconfig files, `.github/workflows/test.yml` and
+- `--write` writes the four tsconfig files in client mode (three with
+  `--host-only`), `.github/workflows/test.yml` and, in client mode,
   `scripts/build-client.mjs`. The vendored build script is rendered by
   `build-client.mjs` with embedded `entry`, `out` and package `id` defaults;
   `src/client/entry.ts` and `dist/client.js` are the defaults. `package.json`
   is merged, not replaced: `main`, `types`, `exports` (`.` with `types` before
-  `default`, `./client`, `./package.json`, preserving extra exports),
-  `files` containing `dist`, `engines.node` `>=24`, the `build`, `typecheck`,
-  `pretest` and `test` scripts, and exact pins for `@types/node` `24.9.2`,
-  `@types/react` `19.3.4`, `esbuild` `0.28.2` and `typescript` `5.9.3`; other
-  scripts, dependencies, `description`, `version` and exports stay. An existing
+  `default`, `./client` in client mode, `./package.json`, preserving extra
+  exports),
+  `files` containing `dist`, `engines.node` `>=24`, `engines.dsh`
+  `>=0.3.0-rc.1` when absent (an existing value is preserved), the `build`,
+  `typecheck`, `pretest` and `test` scripts (plus `prepare` with
+  `--no-committed-dist`), and exact pins for `@types/node` `24.9.2`,
+  `@types/react` `19.3.4`, `esbuild` `0.28.2` and `typescript` `5.9.3`
+  (`@types/node` and `typescript` only with `--host-only`); other scripts,
+  dependencies, `description`, `version` and exports stay. With `--host-only`
+  the merge removes `exports["./client"]` and `dsh.client`. An existing
   `test` script is preserved when it runs `npm run typecheck` and a test
   runner. Any `@deepseek-ai/*` devDependency must be an exact version;
   `--write` does not invent versions for those packages. One narrow
@@ -326,9 +514,10 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   `package-scripts`.
 - `--package <id>` supplies the id when `package.json` is missing or unnamed.
   `--entry`/`--out` change embedded defaults; pass them to `--check` too.
-- `--check` compares the template files and generated `scripts/build-client.mjs`
-  byte for byte and validates the `package.json` fields, scripts, exports,
-  files, engines and pins. It reports `file: rule message` lines, or
+- `--check` compares the mode's template files (and the generated
+  `scripts/build-client.mjs` in client mode) byte for byte and validates the
+  `package.json` fields, scripts, exports, files, engines and pins. It reports
+  `file: rule message` lines, or
   `{ ok, problems }` with `--json` where each problem is
   `{ rule, file, message }`. Exit codes: `0` clean, `1` problems found, `2`
   usage or environment error.
@@ -336,13 +525,27 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   `scripts/build-client.mjs`; rerun `init-ts-plugin.mjs --write` (or
   `build-client.mjs --emit-script scripts/build-client.mjs --id @scope/plugin`)
   after upgrading the skill so the committed copy matches the new template.
-  `scripts/check-plugin.mjs` runs `init-ts-plugin.mjs --check` for a TypeScript
-  plugin with a client.
+  `scripts/check-plugin.mjs` runs `init-ts-plugin.mjs --check` for every
+  TypeScript plugin: client mode when the package declares a client or
+  `src/client/entry.ts` exists, Host-only mode otherwise. The scaffold check
+  auto-detects prepare mode from `scripts.prepare` and the dist ignore, so
+  `--no-committed-dist` plugins pass without an extra flag. In prepare mode
+  the audit accepts generated dist targets that are not on disk and skips
+  committed dist freshness, but `form-schema` and `client-bundle` still read
+  `dist/`; run `npm run build` or `npm test` (whose `pretest` builds `dist/`)
+  before `scripts/check-plugin.mjs`.
+- After the migration or any later change to `.github/workflows/test.yml`, run
+  `scripts/check-required-checks.mjs <owner>/<repo>` and update the required
+  status checks on `development` and `main` as described in
+  [Protected branches and check-context migration](#protected-branches-and-check-context-migration).
+  A renamed job or a changed matrix changes the context GitHub reports; a
+  green pull request stays `BLOCKED` until branch protection matches.
 
 ## CI
 
-The plugin workflow runs on Node 24, installs from the lockfile, tests, and
-checks that the committed build matches the source:
+The plugin workflow runs on Node 24, installs from the lockfile and tests.
+The committed-dist variant also checks that the committed build matches the
+source:
 
 ```yaml
 name: test
@@ -385,6 +588,102 @@ jobs:
   tracked file in `dist/`, and `test -z "$(git status --porcelain -- dist)"`
   fails on untracked output too. The scaffold workflow includes both and a
   lockfile guard that runs first and names the offending link.
+
+The prepare-built variant (`--no-committed-dist`) omits the committed dist
+step and relies on `npm test`, whose `pretest` builds `dist/`:
+
+```yaml
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check lockfile has no local links
+        run: |
+          if grep -nE '"link": *true|\.\./\.\.' package-lock.json; then
+            echo 'package-lock.json contains a local link' >&2
+            exit 1
+          fi
+      - name: Install dependencies
+        run: npm ci
+      - name: Test
+        run: npm test
+```
+
+- The lockfile guard and `npm ci` stay, so a local link or missing pinned
+  devDependency still fails before the tests run.
+- `pretest` runs `npm run build`, so the test suite and
+  `build-client.mjs --check` see a fresh `dist/`. There is no
+  `git diff --exit-code -- dist` step because `dist/` is not tracked.
+- `dist/` may remain absent from a local checkout until `npm test` or
+  `npm run build` runs. The audit accepts missing generated dist targets in
+  this mode, but `form-schema` and `client-bundle` in
+  `scripts/check-plugin.mjs` read `dist/`, so build first.
+
+## Protected branches and check-context migration
+
+The canonical Node 24 workflow has one job named `test`, so GitHub records the
+required status check context as `test`. An older Node 22/24 matrix produced
+two contexts, `test (22)` and `test (24)`. Renaming the job or changing its
+matrix changes the context GitHub reports. After `dsh-vault-secrets` moved
+from the matrix to the canonical workflow, the checks turned green and the
+pull request stayed `BLOCKED` because `development` and `main` still required
+the old contexts. Update both branch protections in the same change that
+renames a job or changes its matrix.
+
+The read-only helper `scripts/check-required-checks.mjs` parses the workflow
+YAML without a YAML dependency, derives `test` for a single job and
+`<job> (<version>)` for a node matrix, compares the result with branch
+protection (a read-only `gh api` GET, or a `--required` JSON file for offline
+checks) and prints the exact commands for any mismatch:
+
+```sh
+node <skill-dir>/scripts/check-required-checks.mjs <owner>/<repo>
+node <skill-dir>/scripts/check-required-checks.mjs <owner>/<repo> \
+  --required contexts.json
+```
+
+`--branch` is repeatable and defaults to `development` and `main`;
+`--workflow` defaults to `.github/workflows/test.yml`; `--json` prints
+`{ ok, branches, ... }` with `branch`, `required`, `expected`, `match` and
+`patchCommand` per branch. Exit codes: `0` all match, `1` any mismatch, `2`
+usage or environment error. The helper writes no files and makes no mutating
+API call.
+
+When a branch mismatches, update the required status checks with a PATCH and
+the new context list. The body is:
+
+```json
+{"strict":true,"contexts":["test"]}
+```
+
+Write it to a temporary file and PATCH each protected branch:
+
+```sh
+printf '%s\n' '{"strict":true,"contexts":["test"]}' > /tmp/required-status-checks-development.json
+gh api -X PATCH repos/<owner>/<repo>/branches/development/protection/required_status_checks --input /tmp/required-status-checks-development.json
+printf '%s\n' '{"strict":true,"contexts":["test"]}' > /tmp/required-status-checks-main.json
+gh api -X PATCH repos/<owner>/<repo>/branches/main/protection/required_status_checks --input /tmp/required-status-checks-main.json
+```
+
+`PUT` on `/required_status_checks` returns HTTP 404 `Not Found`; `PATCH` with
+`--input` is the method that updates the protection. This is an administrator
+raw API write outside the `gh issue`, `gh pr` and `gh release` carve-out of
+the `github-cli` skill: the agent hands these exact commands to the operator
+and does not retry through another API. After the PATCH, rerun
+`scripts/check-required-checks.mjs` to confirm both branches match; the
+blocked pull request becomes `CLEAN` once the required context equals the
+workflow's job context.
 
 ## Lockfile hygiene
 
