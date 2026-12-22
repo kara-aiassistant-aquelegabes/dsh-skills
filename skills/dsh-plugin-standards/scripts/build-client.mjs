@@ -5,7 +5,7 @@
  * this script wraps the output for the DSH module table. `--check` compares
  * bytes in memory without writing.
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../..');
 const SELF = fileURLToPath(import.meta.url);
+
 /** Defaults baked into a vendored copy; this skill copy keeps null. */
 const EMBEDDED_DEFAULTS = null;
 
@@ -390,6 +391,6 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) {
+if (process.argv[1] !== undefined && (() => { try { return realpathSync(process.argv[1]) === realpathSync(SELF); } catch { return false; } })()) {
   process.exitCode = await main();
 }

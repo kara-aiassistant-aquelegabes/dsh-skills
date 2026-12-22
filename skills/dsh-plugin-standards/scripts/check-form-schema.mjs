@@ -7,13 +7,24 @@
  * paths, numeric bounds and step, boolean defaults, locale keys and every
  * volatile schema field surfaced in the form.
  */
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkFormSchema } from './form-schema/check.mjs';
 import { loadPluginForm } from './form-schema/load.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
+
+/** Whether this script is the process entry point, following symlinks. */
+function isMain() {
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(SELF);
+  } catch {
+    return false;
+  }
+}
+
 const USAGE = `Usage: node check-form-schema.mjs <plugin-dir> [options]
 
 Check that client form metadata matches the Host Config schema and locale
@@ -122,6 +133,6 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) {
+if (isMain()) {
   process.exitCode = await main();
 }
