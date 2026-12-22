@@ -2,8 +2,8 @@
  * Orchestrator of audit-plugin.
  *
  * Runs the source rules (400-line ceiling, no `any`, AGENTS.md indexes) here
- * and delegates locale, client control, config split, package, lockfile and
- * dist rules to the sibling modules.
+ * and delegates locale, client control, config split, package, lockfile, dist
+ * and warning rules to the sibling modules.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ import { checkClientControls, checkConfigSplit, checkLocaleIds } from './content
 import { discoverSourceFiles, embeddedBuildOutput } from './files.mjs';
 import { checkDistFreshness, checkLockfile, checkPackageFiles } from './package.mjs';
 import { hasGeneratedBanner, scanAny } from './text.mjs';
+import { checkConfigDuplication, checkDetachedMethodCasts } from './warnings.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,7 +25,9 @@ export const RULE_SKILLS = {
   'agents-index': 'coding-standards',
   'locale-ids': 'dsh-plugin-standards',
   'client-controls': 'dsh-plugin-standards',
+  'detached-method-cast': 'dsh-plugin-standards',
   'config-split': 'coding-standards',
+  'config-duplication': 'coding-standards',
   'package-files': 'dsh-plugin-standards',
   'lockfile-links': 'dsh-plugin-standards',
   'dist-freshness': 'dsh-plugin-standards',
@@ -180,6 +183,8 @@ export async function auditPlugin(pluginDir, options = {}) {
   }
   checkLocaleIds({ pluginDir: root, sourceFiles, clientBundlePath, clientMetadata, packageJson, addProblem });
   checkClientControls({ sourceFiles, clientMetadata, metadataError, addProblem, addWarning });
+  checkDetachedMethodCasts({ sourceFiles, addWarning });
+  await checkConfigDuplication({ sourceFiles, addWarning });
   checkConfigSplit({ pluginDir: root, sourceFiles, addProblem });
   checkPackageFiles({ pluginDir: root, addProblem });
   checkLockfile({ pluginDir: root, addProblem });

@@ -107,6 +107,8 @@ repository root.
   with source length, `any` and `agents-index` rules.
 - `skills/dsh-plugin-standards/scripts/audit/content.mjs`: locale ids, client
   controls and config split audit rules.
+- `skills/dsh-plugin-standards/scripts/audit/warnings.mjs`: detached method
+  cast and config duplication audit warning rules.
 - `skills/dsh-plugin-standards/scripts/audit/files.mjs`: source discovery and
   config reader and settings slot finders used by the audit.
 - `skills/dsh-plugin-standards/scripts/audit/text.mjs`: line counting and
@@ -239,6 +241,8 @@ repository root.
   and their CLI exit codes.
 - `test/audit-plugin.test.mjs`: offline tests for the plugin audit rules, JSON
   shape, `distFreshness`, git dist freshness and usage errors.
+- `test/audit-warnings.test.mjs`: offline tests for the detached method cast
+  and config duplication warning rules.
 - `test/audit-package.test.mjs`: offline tests for untracked, ignored and staged
   dist freshness status plus the lockfile links rule.
 - `test/check-plugin.test.mjs`: offline tests for the compliance suite,
