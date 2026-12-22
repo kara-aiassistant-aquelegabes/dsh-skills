@@ -1,5 +1,7 @@
 export const BEGIN_MARKER = '<!-- agents-index:begin -->'
 export const END_MARKER = '<!-- agents-index:end -->'
+export const FOLDER_INDEXES_BEGIN_MARKER = '<!-- folder-indexes:begin -->'
+export const FOLDER_INDEXES_END_MARKER = '<!-- folder-indexes:end -->'
 export const MISSING_DESCRIPTION = 'TODO: describe this function.'
 
 const HEADER = ['Function', 'Lines', 'Parameters', 'Description']
@@ -129,6 +131,103 @@ export function updateAgentsContent(content, block, folderTitle) {
   return before ? `${before}\n\n${managed}\n` : `${managed}\n`
 }
 
+/**
+ * Render the managed block listing folder indexes below one AGENTS.md file.
+ *
+ * @param {{ path: string, target: string }[]} entries - link text and target per index.
+ * @returns {string} block content without the folder-indexes markers.
+ */
+export function renderFolderIndexes(entries) {
+  if (entries.length === 0) return ''
+  const lines = [...entries]
+    .sort((left, right) => compareText(left.path, right.path))
+    .map((entry) => `- [${entry.path}](${entry.target})`)
+  return ['## Folder indexes', '', ...lines].join('\n')
+}
+
+/**
+ * Update or remove the folder-indexes managed block in an AGENTS.md file.
+ *
+ * @param {string | null} content - existing content, or null when the file is absent.
+ * @param {string} block - rendered block, empty to remove the block.
+ * @param {string} folderTitle - heading for a newly created file.
+ * @returns {string | null} new content, or null when nothing should be written.
+ */
+export function updateFolderIndexesContent(content, block, folderTitle) {
+  const managed = block
+    ? `${FOLDER_INDEXES_BEGIN_MARKER}\n${block}\n${FOLDER_INDEXES_END_MARKER}`
+    : ''
+
+  if (content === null) {
+    if (!block) return null
+    return `# ${folderTitle}\n\n${managed}\n`
+  }
+
+  const begin = content.indexOf(FOLDER_INDEXES_BEGIN_MARKER)
+  const end =
+    begin === -1
+      ? -1
+      : content.indexOf(FOLDER_INDEXES_END_MARKER, begin + FOLDER_INDEXES_BEGIN_MARKER.length)
+  if ((begin === -1) !== (end === -1)) {
+    throw new Error('AGENTS.md has only one folder-indexes marker')
+  }
+
+  if (begin !== -1 && end !== -1) {
+    if (!block) return removeRange(content, begin, end + FOLDER_INDEXES_END_MARKER.length)
+    return content.slice(0, begin) + managed + content.slice(end + FOLDER_INDEXES_END_MARKER.length)
+  }
+
+  if (!block) return content
+  const before = content.replace(/\s+$/, '')
+  return before ? `${before}\n\n${managed}\n` : `${managed}\n`
+}
+
+/**
+ * Read the folder-indexes managed block of an AGENTS.md file.
+ *
+ * @param {string | null} content - file content.
+ * @returns {{ present: boolean, block: string | null }} block state.
+ */
+export function readFolderIndexesBlock(content) {
+  if (!content) return { present: false, block: null }
+  const begin = content.indexOf(FOLDER_INDEXES_BEGIN_MARKER)
+  const end =
+    begin === -1
+      ? -1
+      : content.indexOf(FOLDER_INDEXES_END_MARKER, begin + FOLDER_INDEXES_BEGIN_MARKER.length)
+  if ((begin === -1) !== (end === -1)) {
+    throw new Error('AGENTS.md has only one folder-indexes marker')
+  }
+  if (begin === -1) return { present: false, block: null }
+  return {
+    present: true,
+    block: content.slice(begin + FOLDER_INDEXES_BEGIN_MARKER.length, end).trim(),
+  }
+}
+
+/**
+ * Collect markdown link targets outside fenced code blocks.
+ *
+ * @param {string} content - markdown file content.
+ * @returns {string[]} raw link targets without angle brackets.
+ */
+export function extractMarkdownLinkTargets(content) {
+  const targets = []
+  let inFence = false
+  for (const line of content.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const inline = /\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g
+    for (const match of line.matchAll(inline)) targets.push(stripLinkBrackets(match[1]))
+    const definition = /^\s*\[[^\]]+\]:\s*(<[^>]+>|\S+)/.exec(line)
+    if (definition) targets.push(stripLinkBrackets(definition[1]))
+  }
+  return targets
+}
+
 function removeRange(content, start, end) {
   const before = content.slice(0, start).replace(/\s+$/, '')
   const after = content.slice(end).replace(/^\s+/, '')
@@ -159,10 +258,23 @@ function findIndexSection(content) {
       if (start === -1) start = lineStart
       continue
     }
-    if (start !== -1 && /^#{1,2}\s/.test(line)) return { start, end: lineStart }
+    if (start !== -1 && (line === FOLDER_INDEXES_BEGIN_MARKER || /^#{1,2}\s/.test(line))) {
+      return { start, end: lineStart }
+    }
   }
 
   return start === -1 ? null : { start, end: content.length }
+}
+
+function stripLinkBrackets(target) {
+  const value = target.trim()
+  if (value.startsWith('<') && value.endsWith('>')) return value.slice(1, -1)
+  return value
+}
+
+function compareText(left, right) {
+  if (left === right) return 0
+  return left < right ? -1 : 1
 }
 
 function splitRow(line) {
