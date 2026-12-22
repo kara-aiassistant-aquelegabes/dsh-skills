@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.12.0 - 2026-12-22
+
+### Added
+
+- `init-ts-plugin.mjs` and `migrate-layout.mjs` gain `--host-only`: three
+  tsconfig files, no client `./client` export, no `dsh.client`, no
+  `scripts/build-client.mjs`, no starter client tests and no `@types/react`
+  or `esbuild` pins, with Host-only build, typecheck, pretest and test
+  scripts; `--check` auto-detects Host-only plugins with root tsconfigs, and
+  `check-plugin.mjs` validates the Host-only scaffold with the expected
+  skipped client checks.
+- `init-ts-plugin.mjs` and `migrate-layout.mjs` gain `--no-committed-dist`:
+  `prepare: "npm run build"`, a `dist/` entry in `.gitignore`, the
+  `dist`-less workflow variant and prepare-mode detection in `--check`; the
+  scaffold warns when `dist` is still tracked, and `migrate-layout.mjs`
+  accepts both new flags with a tracked-file plan.
+- The canonical package manifest now carries `engines.dsh` (`>=0.3.0-rc.1`),
+  merged when absent and required by `validatePackage`; `build-and-ci.md`
+  documents the dsh-web package patterns (uncommitted build output, prepare
+  installs, pnpm `onlyBuiltDependencies`/`allowBuilds`, release tarballs,
+  host-only packages, `engines.dsh` versus `dsh.engines.dsh`) and marks what
+  is adopted or not adopted here.
+- `audit-plugin.mjs` accepts prepare mode: generated `dist` targets are not
+  required on disk, committed dist freshness is skipped with a message, and
+  tracked `dist` files become a warning.
+- `scripts/check-required-checks.mjs` (with `workflow.mjs` and `protection.mjs`)
+  reads a workflow and branch protection read-only, compares required status
+  check contexts and prints the handover `PATCH` commands; `build-and-ci.md`
+  documents the Node 22/24 matrix to `test` context migration, the `PUT` 404
+  trap and the administrator handover rule.
+- `references/host-testing.md` documents a bare Cordis composition with
+  `SystemPrompt`, `ToolRuntime`, a `sessionProjections` stub, a native
+  registry root, batch dispatch and cleanup; `host-services.md` gains
+  receiver-aware method-call rules (cast-to-function-type detaches `this`)
+  and the requirement for receiver-dependent host-service doubles.
+- `coding-standards` ships `scripts/config-duplication.mjs` and
+  `scripts/config-duplication/scan.mjs`, a warning-only scanner for numeric
+  and string constants duplicated across source files, including arithmetic
+  equivalents such as `512 * 1024` and `524288`; the plugin audit surfaces
+  it as `config-duplication`, and `file-and-config.md` documents the workflow.
+- `agents-index.mjs` recursive mode maintains a `folder-indexes` managed
+  block in root and ancestor `AGENTS.md` files and `--check` fails on missing
+  links or stale blocks, keeping new folder indexes reachable from root
+  navigation.
+- `settings-pages.md` documents Schemastery default materialization on partial
+  Config entries (`z.object` filling absent arrays before the normalizer) and
+  the `z.dict`/`z.union` pattern for entries that merge over defaults;
+  `testing-and-review.md` adds hermetic executable and path fixture rules with
+  the symlinked-python CI failure example.
+
+### Fixed
+
+- Every helper CLI runs when invoked through a symlinked script or directory
+  path by comparing real paths in the entry guard instead of the raw
+  `process.argv[1]` path.
+- `migrate-layout.mjs` builds its plan from tracked files, keeps untracked
+  scratch outside owned paths out of moves and the clean-worktree guard, names
+  blocking untracked files, lists tracked `scripts/*.mjs` files in the
+  checklist, and converts them with package script rewrites under
+  `--include-scripts`.
+- `audit-plugin.mjs` warns on a host-service method cast to a function type
+  and invoked without its receiver (`detached-method-cast`).
+- The scaffold and migration scripts stay within the 400-line ceiling by
+  splitting package manifest helpers, client test rendering, scaffold
+  write/check and migration planning into focused modules; the JSDoc
+  converter keeps its compact entry guard.
+
 ## 0.11.0 - 2026-12-20
 
 ### Added
