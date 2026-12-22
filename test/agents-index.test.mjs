@@ -341,7 +341,12 @@ test('recursive mode applies the threshold and skips ignored folders', () => {
   const result = run(root, ['--write', '--recursive', '.'])
   assert.equal(result.status, 0)
   assert.equal(existsSync(path.join(root, 'one/AGENTS.md')), false)
-  assert.equal(existsSync(path.join(root, 'AGENTS.md')), false)
+  assert.equal(existsSync(path.join(root, 'AGENTS.md')), true)
+  assert.match(
+    read(root, 'AGENTS.md'),
+    /<!-- folder-indexes:begin -->\n## Folder indexes\n\n- \[long\/AGENTS\.md\]\(long\/AGENTS\.md\)\n- \[two\/AGENTS\.md\]\(two\/AGENTS\.md\)\n<!-- folder-indexes:end -->/u,
+  )
+  assert.doesNotMatch(read(root, 'AGENTS.md'), /one\/AGENTS\.md/u)
   assert.equal(existsSync(path.join(root, 'two/AGENTS.md')), true)
   assert.equal(existsSync(path.join(root, 'long/AGENTS.md')), true)
   assert.equal(existsSync(path.join(root, 'node_modules/pkg/AGENTS.md')), false)

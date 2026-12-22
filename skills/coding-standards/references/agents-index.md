@@ -35,16 +35,20 @@ node <skill-dir>/scripts/agents-index.mjs <folder> --check
 ```
 
 - `--write` creates or updates the `AGENTS.md` of each folder, including a
-  qualifying data-only folder.
+  qualifying data-only folder. With `--recursive` it also maintains the
+  folder-index links in root and ancestor `AGENTS.md` files.
 - `--check` compares without writing and fails when the file is stale or
-  missing, or a description is missing.
+  missing, or a description is missing. With `--recursive` it also fails when
+  a folder-index link is missing or a folder-indexes block is stale.
 - `--fill-from-comments` is valid only together with `--write`; combined
   with `--check` or used without `--write` it exits `2` as a usage error.
   It harvests a one-line summary for a function missing a description and
   inserts it as a `/** ... */` comment in the source (see Descriptions).
   JavaScript and TypeScript only; Python files are never rewritten.
 - `--recursive` walks subfolders and processes those with two or more direct
-  source files, a file above 200 lines, or an existing managed block.
+  source files, a file above 200 lines, or an existing managed block. It also
+  resolves the root and maintains or validates the folder-index link blocks
+  described in [Folder-index links](#folder-index-links).
 - `--typescript <path>` loads the compiler from that directory. The path may
   be a project directory, a `node_modules` directory, or the `typescript`
   package directory. It takes precedence over `AGENTS_INDEX_TYPESCRIPT`.
@@ -54,8 +58,9 @@ node <skill-dir>/scripts/agents-index.mjs <folder> --check
 The `AGENTS_INDEX_TYPESCRIPT` environment variable takes the same path when
 `--typescript` is absent.
 
-Exit codes: `0` success, `1` drift, missing index, parse error or missing
-description, `2` invalid usage or missing TypeScript or Python. The script
+Exit codes: `0` success, `1` drift, missing index, missing or stale
+folder-index link, parse error or missing description, `2` invalid usage or
+missing TypeScript or Python. The script
 needs Node 20 or newer and the classic `typescript` compiler API (the 5.9.x
 line pinned by this repository; TypeScript 7's different API is rejected). The
 package is resolved from `--typescript`, then `AGENTS_INDEX_TYPESCRIPT`, then
@@ -110,9 +115,11 @@ The tool is split into `scripts/agents-index.mjs` for the CLI and file writes,
 `scripts/agents-index/parse.mjs` for TypeScript and JavaScript AST
 extraction, `scripts/agents-index/typescript.mjs` for compiler resolution,
 `scripts/agents-index/markdown.mjs` for tables, escaping, data-folder notes
-and managed blocks, `scripts/agents-index/threshold.mjs` for the shared source
-extensions, ignored directories, line counting and folder threshold, and the
-shared `scripts/python/` analyzer for Python extraction.
+and managed blocks, `scripts/agents-index/folder-links.mjs` for recursive
+root resolution and folder-index link maintenance and checks,
+`scripts/agents-index/threshold.mjs` for the shared source extensions,
+ignored directories, line counting and folder threshold, and the shared
+`scripts/python/` analyzer for Python extraction.
 
 The script indexes `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
 `.cjs` and `.py` files. It skips `.d.*` and minified JavaScript files,
@@ -254,6 +261,63 @@ Rules for the table:
   When no file in the folder has functions and the folder meets the threshold,
   the data-folder note replaces the tables.
 
+## Folder-index links
+
+With `--recursive`, the script manages links to generated folder indexes in
+root and ancestor `AGENTS.md` files. A folder index is an `AGENTS.md` with the
+`agents-index` managed block. The root file itself is never listed as a
+folder index under itself.
+
+A recursive run resolves the root from its first explicit target. When
+`git -C <target> rev-parse --show-toplevel` succeeds, the repository top-level
+is the root. Otherwise, or when git is unavailable, the first target path is
+the root. Later explicit targets use that same root, and the folders collected
+under it form the set the block manages.
+
+The managed block uses these markers:
+
+```markdown
+<!-- folder-indexes:begin -->
+## Folder indexes
+
+- [<root-relative index path>](<target relative to the block file>)
+<!-- folder-indexes:end -->
+```
+
+Each entry has the form
+`- [<root-relative path>/AGENTS.md](<target relative to this file>)`. Link
+text is always the root-relative path of the index with posix slashes, sorted
+by that path. The link target is relative to the directory of the `AGENTS.md`
+that contains the block. For an index in `src/classify`, the root entry has
+link text `src/classify/AGENTS.md` and target `src/classify/AGENTS.md`, while
+a nested `src/AGENTS.md` keeps the same link text and uses target
+`classify/AGENTS.md`.
+
+`--write --recursive` processes the folder indexes first and then maintains
+the block. It creates the root `AGENTS.md` with a `# <root folder name>`
+heading and the block when at least one descendant folder index exists. It
+adds the block to every existing ancestor `AGENTS.md` along the path of a
+generated folder index, and updates or removes blocks that became stale in
+other existing files. Manual notes and hand-written link lists outside the
+block are preserved; an existing block is updated in place and a missing one
+is appended after a blank line. The block coexists with the folder's own
+`agents-index` block. Only one of the two markers present in a file is an
+error. When no descendant folder index remains, the block is removed.
+
+`--check --recursive` builds the folder-index set from the disk without
+writing. For each index, excluding the root file itself, it finds the nearest
+ancestor directory strictly above the index that has an `AGENTS.md` and
+requires a markdown link in that file whose target resolves to the index. A
+manual link outside the managed block is accepted, with `./`, `../` or a
+root-relative target, resolved from the containing file and normalized. When
+no ancestor `AGENTS.md` exists, the root `AGENTS.md` must link the index. Every
+existing folder-indexes block must also match the expected entries: a missing
+or stale entry fails with exit code `1` and a message that names the file and
+the index, and suggests `agents-index.mjs --write --recursive`.
+
+A non-recursive run keeps its previous behavior: it only manages the folder's
+own `agents-index` block and leaves folder-index links untouched.
+
 ## Maintenance
 
 Run the script with `--write` in the same change that adds, removes, renames,
@@ -263,5 +327,9 @@ index is a defect and gets fixed the next time the folder is touched.
 
 The DSH loader reads every `AGENTS.md` above the working directory into
 context automatically. Keep the file to the index and short notes. Put
-project-wide instructions in the root `AGENTS.md` and link to the folder
-indexes from there rather than repeating the tables.
+project-wide instructions in the root `AGENTS.md` and let
+`--write --recursive` maintain the folder-index link block instead of listing
+folder indexes by hand. Hand-written notes and manual link lists outside the
+block are preserved. Run `--check --recursive` before closing the task; it
+fails when a generated folder index is not linked from its nearest ancestor
+or its block is stale.
