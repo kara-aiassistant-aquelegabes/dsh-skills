@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { UsageError, writeScaffold } from './init-ts-plugin.mjs';
+import { UsageError, scaffoldWarningLine, writeScaffold } from './init-ts-plugin.mjs';
 import { DEFAULT_ENTRY, DEFAULT_OUT, isRecord, resolvePackageId } from './scaffold/templates.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -55,6 +55,9 @@ Options:
   --host-only             Host-only plugin: move lib/ and test/ only, reject
                           client/src/ and client.js; delegate the Host-only
                           scaffold (no client files, exports or pins)
+  --no-committed-dist     Delegate the prepare-built scaffold (scripts.prepare,
+                          .gitignore dist, workflow without the committed dist
+                          check); combines with --host-only
   --include-scripts       Convert tracked scripts/*.mjs and scripts/*.js to
                           .ts and rewrite package.json script commands that
                           name them (scripts/build-client.mjs stays .mjs)
@@ -99,7 +102,7 @@ export function walkFiles(pluginDir) {
 /**
  * Parse the command line arguments.
  * @param {string[]} argv - arguments after the script name.
- * @returns {{pluginDir: string, dryRun: boolean, write: boolean, hostOnly: boolean, includeScripts: boolean, packageId: string, entry: string, out: string, help: boolean}}
+ * @returns {{pluginDir: string, dryRun: boolean, write: boolean, hostOnly: boolean, noCommittedDist: boolean, includeScripts: boolean, packageId: string, entry: string, out: string, help: boolean}}
  */
 export function parseArgs(argv) {
   const options = {
@@ -107,6 +110,7 @@ export function parseArgs(argv) {
     dryRun: false,
     write: false,
     hostOnly: false,
+    noCommittedDist: false,
     includeScripts: false,
     packageId: '',
     entry: DEFAULT_ENTRY,
@@ -124,6 +128,7 @@ export function parseArgs(argv) {
     if (argument === '--dry-run') { options.dryRun = true; continue; }
     if (argument === '--write') { options.write = true; continue; }
     if (argument === '--host-only') { options.hostOnly = true; continue; }
+    if (argument === '--no-committed-dist') { options.noCommittedDist = true; continue; }
     if (argument === '--include-scripts') { options.includeScripts = true; continue; }
     if (['--package', '--entry', '--out'].includes(argument)) {
       const value = argv[index + 1];
@@ -417,11 +422,12 @@ function applyPackageScriptRewrites(pluginDir, rewrites) {
 /**
  * Build the migration plan for one plugin directory without touching it.
  * @param {string} pluginDir - absolute plugin directory.
- * @param {{hostOnly?: boolean, includeScripts?: boolean}} [options]
+ * @param {{hostOnly?: boolean, noCommittedDist?: boolean, includeScripts?: boolean}} [options]
  */
 export function buildPlan(pluginDir, options = {}) {
   if (!statSync(pluginDir).isDirectory()) throw new UsageError(`plugin path is not a directory: ${pluginDir}`);
   const hostOnly = options.hostOnly === true;
+  const noCommittedDist = options.noCommittedDist === true;
   const includeScripts = options.includeScripts === true;
   if (hostOnly) {
     const clientPaths = ['client/src', 'client.js'].filter((relative) => existsSync(path.join(pluginDir, relative)));
@@ -472,6 +478,7 @@ export function buildPlan(pluginDir, options = {}) {
   }
   const scripts = includeScripts ? [] : files.filter((relative) => isConvertibleScript(relative));
   const packageRewrites = packageScriptRewrites(pluginDir, moves);
+  const trackedDist = noCommittedDist && isGit && (gitPaths(pluginDir, ['ls-files', '-z', '--', 'dist']) ?? []).length > 0;
   return {
     pluginDir,
     files,
@@ -483,6 +490,8 @@ export function buildPlan(pluginDir, options = {}) {
     untracked,
     isGit,
     hostOnly,
+    noCommittedDist,
+    trackedDist,
     includeScripts,
     checklist: scanChecklist(pluginDir, files),
   };
@@ -490,8 +499,12 @@ export function buildPlan(pluginDir, options = {}) {
 
 function checklistLines(plan, items) { // shared by both modes
   const lines = [];
-  if (items.length > 0 || plan.scripts.length > 0) {
+  const trackedDist = plan.noCommittedDist === true && plan.trackedDist === true;
+  if (items.length > 0 || plan.scripts.length > 0 || trackedDist) {
     lines.push('checklist: review these by hand (automation does not rewrite them):');
+    if (trackedDist) {
+      lines.push('checklist: dist is tracked by git; run "git rm -r --cached dist" and commit the .gitignore change');
+    }
     for (const script of plan.scripts) {
       lines.push(`checklist: ${script}: tracked script outside the migrated tree; port it by hand or pass --include-scripts`);
     }
@@ -514,9 +527,16 @@ export function formatPlan(plan) {
   }
   if (plan.moves.length === 0 && plan.removals.length === 0 && plan.rewrites.length === 0) lines.push('migrate-layout: no moves needed (already migrated)');
   const rewritten = plan.rewrites.reduce((total, rewrite) => total + rewrite.changes.length, 0);
-  const scaffoldNote = plan.hostOnly
-    ? 'init-ts-plugin --host-only --write would then prune package.json and emit the Host-only scaffold'
-    : 'init-ts-plugin --write would then prune package.json and emit starter files';
+  let scaffoldNote;
+  if (plan.hostOnly) {
+    scaffoldNote = plan.noCommittedDist
+      ? 'init-ts-plugin --host-only --write --no-committed-dist would then prune package.json and emit the Host-only prepare-built scaffold'
+      : 'init-ts-plugin --host-only --write would then prune package.json and emit the Host-only scaffold';
+  } else {
+    scaffoldNote = plan.noCommittedDist
+      ? 'init-ts-plugin --write --no-committed-dist would then prune package.json and emit starter files with a prepare-built dist'
+      : 'init-ts-plugin --write would then prune package.json and emit starter files';
+  }
   lines.push(`dry-run: would move ${plan.moves.length} file(s), remove ${plan.removals.length}, rewrite ${rewritten} specifier(s); ${scaffoldNote}`);
   lines.push(...checklistLines(plan, plan.checklist));
   const destinations = new Set(plan.moves.map((move) => move.to));
@@ -618,6 +638,7 @@ export function applyPlan(plan, options) {
     entry: options.entry,
     out: options.out,
     hostOnly: options.hostOnly === true,
+    noCommittedDist: plan.noCommittedDist === true,
   });
   return { moved: plan.moves.length, rewrote, removed, packageScripts, scaffold };
 }
@@ -636,7 +657,11 @@ export function main(argv = process.argv.slice(2)) {
     if (!existsSync(options.pluginDir) || !statSync(options.pluginDir).isDirectory()) {
       throw new UsageError(`plugin directory not found: ${options.pluginDir}`);
     }
-    const plan = buildPlan(options.pluginDir, { hostOnly: options.hostOnly, includeScripts: options.includeScripts });
+    const plan = buildPlan(options.pluginDir, {
+      hostOnly: options.hostOnly,
+      noCommittedDist: options.noCommittedDist,
+      includeScripts: options.includeScripts,
+    });
     if (options.dryRun) { process.stdout.write(`${formatPlan(plan).join('\n')}\n`); return 0; }
     const result = applyPlan(plan, options);
     process.stdout.write(`migrate-layout: moved ${result.moved} file(s)\n`);
@@ -646,7 +671,7 @@ export function main(argv = process.argv.slice(2)) {
     const modeLabel = options.hostOnly ? ' (host-only)' : '';
     process.stdout.write(`scaffold: wrote ${result.scaffold.written.length} files for ${result.scaffold.packageId}${modeLabel}\n`);
     for (const entry of result.scaffold.pruned) process.stdout.write(`scaffold: pruned package.json ${entry.field} entry "${entry.entry}": ${entry.reason}\n`);
-    for (const entry of result.scaffold.warnings) process.stdout.write(`scaffold: warning package.json ${entry.field} "${entry.entry}": ${entry.reason}\n`);
+    for (const entry of result.scaffold.warnings) process.stdout.write(`${scaffoldWarningLine(entry)}\n`);
     for (const line of checklistLines(plan, scanChecklist(options.pluginDir, currentScanFiles(options.pluginDir)))) {
       process.stdout.write(`${line}\n`);
     }

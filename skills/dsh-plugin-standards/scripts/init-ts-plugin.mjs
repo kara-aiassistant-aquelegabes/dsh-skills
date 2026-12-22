@@ -16,7 +16,13 @@
  * @types/react or esbuild. --check without the flag detects Host-only when
  * the package declares no client and src/client/entry.ts is absent, as long
  * as a root tsconfig exists.
+ *
+ * --no-committed-dist selects the prepare-built mode: package.json gains a
+ * prepare script, .gitignore gains a dist ignore when missing, and the
+ * workflow omits the committed dist check. --check without the flag detects
+ * prepare mode when scripts.prepare or a dist ignore is present.
  */
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,9 +33,12 @@ import {
   DEFAULT_ENTRY,
   DEFAULT_OUT,
   SCRIPT_PATH,
+  WORKFLOW_TEST_NO_DIST,
+  isDistIgnored,
   isRecord,
   mergePackage,
   packageDeclaresClient,
+  packageUsesPrepare,
   resolvePackageId,
   validatePackage,
 } from './scaffold/templates.mjs';
@@ -69,6 +78,10 @@ Options:
                           Host-only from a root tsconfig and the absence of
                           client signals
   --host-only             Use the Host-only scaffold for --write and --check
+  --no-committed-dist     Prepare-built dist for --write and --check: add
+                          scripts.prepare "npm run build", ignore dist in
+                          .gitignore and write the workflow without the
+                          committed dist check; combines with --host-only
   --package <id>          Package id when package.json has no name
   --entry <path>          Client entry embedded in the build script (default ${DEFAULT_ENTRY})
   --out <path>            Client bundle path embedded in the build script (default ${DEFAULT_OUT})
@@ -90,6 +103,58 @@ export const DEFAULT_PRIMITIVE_NAMES = ['SegmentedTabs', 'Menu', 'Switch', 'Chec
 
 const PRIMITIVES_SPECIFIER = '@deepseek-ai/dsh-client-ui-primitives/client';
 const HARNESS_ASSET = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../assets/client-test-harness.ts');
+const GITIGNORE_PATH = '.gitignore';
+const TRACKED_DIST_MESSAGE = 'dist is tracked by git; run "git rm -r --cached dist" and commit the .gitignore change';
+
+/**
+ * Append a dist ignore line to .gitignore when no line ignores dist yet.
+ *
+ * @param {string} pluginDir - plugin root directory.
+ * @returns {{changed: boolean}}
+ */
+function ensureDistIgnored(pluginDir) {
+  const target = path.join(pluginDir, GITIGNORE_PATH);
+  const fileExists = existsSync(target) && statSync(target).isFile();
+  const current = fileExists ? readFileSync(target, 'utf8') : '';
+  if (isDistIgnored(current)) return { changed: false };
+  let next = 'dist/\n';
+  if (fileExists && current !== '') {
+    next = current.endsWith('\n') ? `${current}dist/\n` : `${current}\ndist/\n`;
+  }
+  writeFileSync(target, next, 'utf8');
+  return { changed: true };
+}
+
+/**
+ * Warn when dist is still tracked by git in a prepare-built plugin.
+ *
+ * @param {string} pluginDir - plugin root directory.
+ * @returns {Array<object>}
+ */
+function trackedDistWarnings(pluginDir) {
+  const result = spawnSync('git', ['-C', pluginDir, 'ls-files', '--', 'dist'], { encoding: 'utf8' });
+  if (result.error || result.status !== 0 || (result.stdout ?? '').trim() === '') return [];
+  return [
+    {
+      field: 'git',
+      entry: 'dist',
+      action: 'warned',
+      source: 'git',
+      reason: TRACKED_DIST_MESSAGE,
+    },
+  ];
+}
+
+/**
+ * Render one --write warning line for text output.
+ *
+ * @param {object} entry - warning entry from writeScaffold.
+ * @returns {string}
+ */
+export function scaffoldWarningLine(entry) {
+  if (entry.source === 'git') return `scaffold: warning ${entry.reason}`;
+  return `scaffold: warning package.json ${entry.field} "${entry.entry}": ${entry.reason}`;
+}
 
 /** Usage or environment error; the CLI maps it to exit 2. */
 export class UsageError extends Error {
@@ -111,7 +176,7 @@ function applyValue(options, name, value) {
  * Parse the command line arguments.
  *
  * @param {string[]} argv - arguments after the script name.
- * @returns {{pluginDir: string, write: boolean, check: boolean, hostOnly: boolean, packageId: string, entry: string, out: string, json: boolean, help: boolean}}
+ * @returns {{pluginDir: string, write: boolean, check: boolean, hostOnly: boolean, noCommittedDist: boolean, packageId: string, entry: string, out: string, json: boolean, help: boolean}}
  */
 export function parseArgs(argv) {
   const options = {
@@ -119,6 +184,7 @@ export function parseArgs(argv) {
     write: false,
     check: false,
     hostOnly: false,
+    noCommittedDist: false,
     packageId: '',
     entry: DEFAULT_ENTRY,
     out: DEFAULT_OUT,
@@ -142,6 +208,10 @@ export function parseArgs(argv) {
     }
     if (argument === '--host-only') {
       options.hostOnly = true;
+      continue;
+    }
+    if (argument === '--no-committed-dist') {
+      options.noCommittedDist = true;
       continue;
     }
     if (argument === '--json') {
@@ -187,15 +257,25 @@ function packageIdFor(current, flag) {
 /**
  * Generate the canonical scaffold files for one package id.
  *
- * @param {{id: string, entry: string, out: string, hostOnly?: boolean}} options
+ * @param {{id: string, entry: string, out: string, hostOnly?: boolean, noCommittedDist?: boolean}} options
  * @returns {Array<{path: string, content: string}>}
  */
-export function scaffoldFiles({ id, entry, out, hostOnly = false }) {
-  if (hostOnly) return [...CANONICAL_FILES_HOST_ONLY];
+export function scaffoldFiles({ id, entry, out, hostOnly = false, noCommittedDist = false }) {
+  const canonical = canonicalFilesFor(hostOnly, noCommittedDist);
+  if (hostOnly) return [...canonical];
   return [
-    ...CANONICAL_FILES,
+    ...canonical,
     { path: SCRIPT_PATH, content: renderClientScript({ entry, out, id }) },
   ];
+}
+
+/** Canonical files for one mode, swapping the workflow in prepare mode. */
+function canonicalFilesFor(hostOnly, noCommittedDist) {
+  const base = hostOnly ? CANONICAL_FILES_HOST_ONLY : CANONICAL_FILES;
+  if (!noCommittedDist) return base;
+  return base.map((file) =>
+    file.path === '.github/workflows/test.yml' ? { ...file, content: WORKFLOW_TEST_NO_DIST } : file,
+  );
 }
 
 /** Whether the plugin root holds any tsconfig*.json file. */
@@ -459,11 +539,12 @@ function renderClientTest({ id, entry, entryText }) {
  * client test pair is not emitted, and package.json is merged in Host-only
  * mode. Existing client files on disk are left untouched.
  *
- * @param {{pluginDir: string, packageId: string, entry: string, out: string, hostOnly?: boolean}} options
+ * @param {{pluginDir: string, packageId: string, entry: string, out: string, hostOnly?: boolean, noCommittedDist?: boolean}} options
  * @returns {{packageId: string, written: string[], pruned: Array<object>, warnings: Array<object>}}
  */
 export function writeScaffold(options) {
   const hostOnly = options.hostOnly === true;
+  const noCommittedDist = options.noCommittedDist === true;
   const packagePath = path.join(options.pluginDir, 'package.json');
   let current;
   if (existsSync(packagePath)) {
@@ -475,7 +556,7 @@ export function writeScaffold(options) {
     }
   }
   const id = packageIdFor(current, options.packageId);
-  const files = scaffoldFiles({ id, entry: options.entry, out: options.out, hostOnly });
+  const files = scaffoldFiles({ id, entry: options.entry, out: options.out, hostOnly, noCommittedDist });
   mkdirSync(options.pluginDir, { recursive: true });
   for (const file of files) {
     const target = path.join(options.pluginDir, file.path);
@@ -500,26 +581,35 @@ export function writeScaffold(options) {
       clientWritten.push(file.path);
     }
   }
+  const gitignore = noCommittedDist ? ensureDistIgnored(options.pluginDir) : { changed: false };
   const stale = [];
   const merged = mergePackage(current, {
     id,
     mode: hostOnly ? 'host-only' : 'client',
+    noCommittedDist,
     staleCollector: stale,
     scriptTargetExists: (relative) => existsSync(path.join(options.pluginDir, relative)),
   });
   writeFileSync(packagePath, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
+  const warnings = stale.filter((entry) => entry.action === 'warned');
+  if (noCommittedDist) warnings.push(...trackedDistWarnings(options.pluginDir));
   return {
     packageId: id,
-    written: [...files.map((file) => file.path), ...clientWritten, 'package.json'],
+    written: [
+      ...files.map((file) => file.path),
+      ...clientWritten,
+      ...(gitignore.changed ? [GITIGNORE_PATH] : []),
+      'package.json',
+    ],
     pruned: stale.filter((entry) => entry.action === 'pruned'),
-    warnings: stale.filter((entry) => entry.action === 'warned'),
+    warnings,
   };
 }
 
 /**
  * Compare the scaffold files and package fields without writing.
  *
- * @param {{pluginDir: string, packageId: string, entry: string, out: string, hostOnly?: boolean}} options
+ * @param {{pluginDir: string, packageId: string, entry: string, out: string, hostOnly?: boolean, noCommittedDist?: boolean}} options
  * @returns {{ok: boolean, problems: Array<{rule: string, file: string, message: string}>}}
  */
 export function checkScaffold(options) {
@@ -557,9 +647,18 @@ export function checkScaffold(options) {
   }
   const mode = resolveCheckMode(options.pluginDir, current, options.hostOnly === true);
   const hostOnly = mode === 'host-only';
-  const writeHint = `run init-ts-plugin${hostOnly ? ' --host-only' : ''} --write`;
-  const canonicalFiles = hostOnly ? CANONICAL_FILES_HOST_ONLY : CANONICAL_FILES;
-  const files = id === '' ? canonicalFiles : scaffoldFiles({ id, entry: options.entry, out: options.out, hostOnly });
+  let gitignoreText = '';
+  const gitignorePath = path.join(options.pluginDir, GITIGNORE_PATH);
+  if (existsSync(gitignorePath) && statSync(gitignorePath).isFile()) {
+    gitignoreText = readFileSync(gitignorePath, 'utf8');
+  }
+  const ignoresDist = isDistIgnored(gitignoreText);
+  const prepareMode = options.noCommittedDist === true || packageUsesPrepare(current) || ignoresDist;
+  const writeHint = `run init-ts-plugin${hostOnly ? ' --host-only' : ''} --write${prepareMode ? ' --no-committed-dist' : ''}`;
+  const canonicalFiles = canonicalFilesFor(hostOnly, prepareMode);
+  const files = id === ''
+    ? canonicalFiles
+    : scaffoldFiles({ id, entry: options.entry, out: options.out, hostOnly, noCommittedDist: prepareMode });
   for (const file of files) {
     const target = path.join(options.pluginDir, file.path);
     if (!existsSync(target) || !statSync(target).isFile()) {
@@ -592,10 +691,18 @@ export function checkScaffold(options) {
       }
     }
   }
+  if (prepareMode && !ignoresDist) {
+    problems.push({
+      rule: 'gitignore-dist',
+      file: GITIGNORE_PATH,
+      message: '.gitignore does not ignore dist; add dist/ or remove scripts.prepare',
+    });
+  }
   if (current !== undefined) {
     problems.push(
       ...validatePackage(current, {
         mode,
+        prepareMode,
         scriptTargetExists: (relative) => existsSync(path.join(options.pluginDir, relative)),
       }),
     );
@@ -642,7 +749,7 @@ export function main(argv = process.argv.slice(2)) {
           process.stdout.write(`scaffold: pruned package.json ${entry.field} entry "${entry.entry}": ${entry.reason}\n`);
         }
         for (const entry of result.warnings) {
-          process.stdout.write(`scaffold: warning package.json ${entry.field} "${entry.entry}": ${entry.reason}\n`);
+          process.stdout.write(`${scaffoldWarningLine(entry)}\n`);
         }
       }
       return 0;

@@ -117,7 +117,7 @@ test('write creates canonical files and merges package.json fields', () => {
   assert.equal(pkg.exports['./package.json'], './package.json');
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json');
   assert.deepEqual(pkg.files, ['dist', 'README.md']);
-  assert.deepEqual(pkg.engines, { node: '>=24', npm: '>=10' });
+  assert.deepEqual(pkg.engines, { node: '>=24', npm: '>=10', dsh: '>=0.3.0-rc.1' });
   assert.equal(pkg.scripts.build, 'tsc -p tsconfig.build.json && node scripts/build-client.mjs');
   assert.equal(pkg.scripts.typecheck, 'tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit');
   assert.equal(pkg.scripts.pretest, 'npm run build');

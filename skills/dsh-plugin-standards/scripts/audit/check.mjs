@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { defaultClientPath, loadClientMetadata } from '../form-schema/load.mjs';
 import { checkClientControls, checkConfigSplit, checkLocaleIds } from './content.mjs';
 import { discoverSourceFiles, embeddedBuildOutput } from './files.mjs';
-import { checkDistFreshness, checkLockfile, checkPackageFiles } from './package.mjs';
+import { checkDistFreshness, checkLockfile, checkPackageFiles, isPrepareMode } from './package.mjs';
 import { hasGeneratedBanner, scanAny } from './text.mjs';
 import { checkConfigDuplication, checkDetachedMethodCasts } from './warnings.mjs';
 
@@ -186,9 +186,10 @@ export async function auditPlugin(pluginDir, options = {}) {
   checkDetachedMethodCasts({ sourceFiles, addWarning });
   await checkConfigDuplication({ sourceFiles, addWarning });
   checkConfigSplit({ pluginDir: root, sourceFiles, addProblem });
-  checkPackageFiles({ pluginDir: root, addProblem });
+  const prepareMode = isPrepareMode(root, packageJson);
+  checkPackageFiles({ pluginDir: root, addProblem, prepareMode });
   checkLockfile({ pluginDir: root, addProblem });
-  const distFreshness = checkDistFreshness({ pluginDir: root, addProblem, addWarning });
+  const distFreshness = checkDistFreshness({ pluginDir: root, addProblem, addWarning, prepareMode });
 
   return {
     ok: problems.length === 0,

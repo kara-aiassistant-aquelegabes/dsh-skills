@@ -100,6 +100,34 @@ jobs:
           test -z "$(git status --porcelain -- dist)"
 `;
 
+/** Canonical .github/workflows/test.yml text for a prepare-built plugin. */
+export const WORKFLOW_TEST_NO_DIST = `name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check lockfile has no local links
+        run: |
+          if grep -nE '"link": *true|\\.\\./\\.\\.' package-lock.json; then
+            echo 'package-lock.json contains a local link' >&2
+            exit 1
+          fi
+      - name: Install dependencies
+        run: npm ci
+      - name: Test
+        run: npm test
+`;
+
 /** Canonical files relative to the plugin root, before the generated script. */
 export const CANONICAL_FILES = [
   { path: 'tsconfig.base.json', content: TSCONFIG_BASE },
@@ -129,6 +157,9 @@ export const PACKAGE_TYPES = 'dist/index.d.ts';
 
 /** Node engine floor required by type stripping and the build. */
 export const PACKAGE_ENGINE_NODE = '>=24';
+
+/** Canonical DSH engine range declared in package.json. */
+export const DSH_ENGINE_RANGE = '>=0.3.0-rc.1';
 
 /** Exact toolchain versions pinned in devDependencies. */
 export const TOOLCHAIN_PINS = {
@@ -162,6 +193,7 @@ export const HOST_ONLY_SCRIPTS = {
 
 const TEST_RUNNER = /(?:^|\s)(?:node\s+--test|node\s+\S+\.(?:m?js|ts|mts)|vitest|jest|mocha)(?:\s|$)/u;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
+const DSH_ENGINE_PATTERN = /^>=\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const PACKAGE_ID = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
 const SCRIPT_LITERAL = /scripts\/[A-Za-z0-9][A-Za-z0-9._/-]*\.mjs/gu;
 const TEST_MJS_GLOB = /[^\s"']*\*\.test\.mjs/gu;
@@ -174,6 +206,41 @@ const CANONICAL_SCRIPT_KEYS = new Set(Object.keys(CANONICAL_SCRIPTS));
 /** Check whether a value is a plain object record. */
 export function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Whether a .gitignore text already ignores dist.
+ *
+ * Matches a bare dist line with an optional leading or trailing slash and an
+ * optional trailing comment, honoring later negations.
+ *
+ * @param {string} text - .gitignore content.
+ * @returns {boolean}
+ */
+export function isDistIgnored(text) {
+  if (typeof text !== 'string') return false;
+  let ignored = false;
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const trimmed = rawLine.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) continue;
+    const line = trimmed.replace(/\s+#.*$/u, '').trim();
+    const negated = line.startsWith('!');
+    const pattern = negated ? line.slice(1).trim() : line;
+    if (!/^\/?dist\/?$/u.test(pattern)) continue;
+    ignored = !negated;
+  }
+  return ignored;
+}
+
+/**
+ * Whether package.json declares a non-empty scripts.prepare.
+ *
+ * @param {object|undefined} pkg - parsed package.json.
+ * @returns {boolean}
+ */
+export function packageUsesPrepare(pkg) {
+  if (!isRecord(pkg) || !isRecord(pkg.scripts)) return false;
+  return typeof pkg.scripts.prepare === 'string' && pkg.scripts.prepare.trim() !== '';
 }
 
 /**
@@ -293,9 +360,12 @@ function mergeFiles(current) {
   return files;
 }
 
-/** Set the Node engine floor while preserving other engine entries. */
+/** Set the Node engine floor and add the DSH range when absent. */
 function mergeEngines(current) {
-  return { ...(isRecord(current) ? current : {}), node: PACKAGE_ENGINE_NODE };
+  const engines = isRecord(current) ? { ...current } : {};
+  engines.node = PACKAGE_ENGINE_NODE;
+  if (engines.dsh === undefined) engines.dsh = DSH_ENGINE_RANGE;
+  return engines;
 }
 
 /** Return whether a test script runs typecheck before a recognized runner. */
@@ -304,13 +374,14 @@ function isValidTestScript(value) {
 }
 
 /** Merge the canonical scripts while preserving unrelated entries. */
-function mergeScripts(current, mode) {
+function mergeScripts(current, mode, noCommittedDist = false) {
   const canonical = mode === 'host-only' ? HOST_ONLY_SCRIPTS : CANONICAL_SCRIPTS;
   const scripts = { ...(isRecord(current) ? current : {}) };
   scripts.build = canonical.build;
   scripts.typecheck = canonical.typecheck;
   scripts.pretest = canonical.pretest;
   if (!isValidTestScript(scripts.test)) scripts.test = canonical.test;
+  if (noCommittedDist) scripts.prepare = 'npm run build';
   return scripts;
 }
 
@@ -334,10 +405,10 @@ function mergeDevDependencies(current, mode) {
  * keeps the other `dsh` fields, and pins only the Host-only toolchain.
  *
  * @param {object|undefined} current - parsed package.json, when present.
- * @param {{id: string, mode?: 'client'|'host-only', staleCollector?: Array<object>, scriptTargetExists?: (path: string) => boolean}} options
+ * @param {{id: string, mode?: 'client'|'host-only', noCommittedDist?: boolean, staleCollector?: Array<object>, scriptTargetExists?: (path: string) => boolean}} options
  * @returns {object}
  */
-export function mergePackage(current, { id, mode = 'client', staleCollector, scriptTargetExists } = {}) {
+export function mergePackage(current, { id, mode = 'client', noCommittedDist = false, staleCollector, scriptTargetExists } = {}) {
   const resolvedMode = mode === 'host-only' ? 'host-only' : 'client';
   if (Array.isArray(staleCollector)) {
     staleCollector.push(...stalePackageEntries(current, { scriptTargetExists }));
@@ -357,7 +428,7 @@ export function mergePackage(current, { id, mode = 'client', staleCollector, scr
   }
   next.files = mergeFiles(next.files);
   next.engines = mergeEngines(next.engines);
-  next.scripts = mergeScripts(next.scripts, resolvedMode);
+  next.scripts = mergeScripts(next.scripts, resolvedMode, noCommittedDist);
   next.devDependencies = mergeDevDependencies(next.devDependencies, resolvedMode);
   return next;
 }
@@ -415,7 +486,7 @@ function checkExports(problems, exportsField, mode) {
  * A Host-only package must not declare either client signal.
  *
  * @param {object} pkg - parsed package.json.
- * @param {{mode?: 'client'|'host-only', scriptTargetExists?: (path: string) => boolean}} [options]
+ * @param {{mode?: 'client'|'host-only', prepareMode?: boolean, scriptTargetExists?: (path: string) => boolean}} [options]
  * @returns {Array<{rule: string, file: string, message: string}>}
  */
 export function validatePackage(pkg, options = {}) {
@@ -424,6 +495,7 @@ export function validatePackage(pkg, options = {}) {
     ? options.mode
     : packageDeclaresClient(pkg) ? 'client' : 'host-only';
   const hostOnly = mode === 'host-only';
+  const prepareMode = options.prepareMode === true;
   const canonical = hostOnly ? HOST_ONLY_SCRIPTS : CANONICAL_SCRIPTS;
   const pins = hostOnly ? HOST_ONLY_TOOLCHAIN_PINS : TOOLCHAIN_PINS;
   if (pkg.main !== PACKAGE_MAIN) addProblem(problems, 'package-main', `main must be "${PACKAGE_MAIN}"`);
@@ -446,10 +518,29 @@ export function validatePackage(pkg, options = {}) {
       addProblem(problems, 'package-scripts', `${stale.field} "${stale.entry}" is stale: ${stale.reason}`);
     }
   }
-  if (!isRecord(pkg.engines) || pkg.engines.node !== PACKAGE_ENGINE_NODE) {
+  const engines = isRecord(pkg.engines) ? pkg.engines : {};
+  if (engines.node !== PACKAGE_ENGINE_NODE) {
     addProblem(problems, 'package-engines', `engines.node must be "${PACKAGE_ENGINE_NODE}"`);
   }
+  if (typeof engines.dsh !== 'string' || engines.dsh === '') {
+    addProblem(problems, 'package-engines', `engines.dsh is missing; set an ">=" range such as "${DSH_ENGINE_RANGE}"`);
+  } else if (!DSH_ENGINE_PATTERN.test(engines.dsh)) {
+    addProblem(
+      problems,
+      'package-engines',
+      `engines.dsh must be an ">=" range such as "${DSH_ENGINE_RANGE}", not "${engines.dsh}"`,
+    );
+  }
   const scripts = isRecord(pkg.scripts) ? pkg.scripts : {};
+  if (prepareMode && (typeof scripts.prepare !== 'string' || scripts.prepare === '')) {
+    addProblem(
+      problems,
+      'package-scripts',
+      'scripts.prepare is missing; add "prepare": "npm run build" or remove the dist ignore',
+    );
+  } else if (prepareMode && scripts.prepare !== 'npm run build') {
+    addProblem(problems, 'package-scripts', 'scripts.prepare must be "npm run build"');
+  }
   if (scripts.build !== canonical.build) {
     addProblem(problems, 'package-scripts', `scripts.build must be "${canonical.build}"`);
   }
