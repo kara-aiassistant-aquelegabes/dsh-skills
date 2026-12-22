@@ -90,6 +90,12 @@ repository root.
   CLI that compares workflow job contexts with branch protection required
   status checks on `development` and `main` and prints the handover PATCH
   commands on a mismatch.
+- `skills/dsh-plugin-standards/scripts/check-required-checks/workflow.mjs`:
+  workflow YAML job and node matrix parser that derives expected status check
+  contexts.
+- `skills/dsh-plugin-standards/scripts/check-required-checks/protection.mjs`:
+  required-context fixture parsing, read-only `gh api` GET, context comparison
+  and PATCH command formatting for branch protection.
 - `skills/dsh-plugin-standards/scripts/check-plugin/run.mjs`: required-check
   matrix, child CLI execution and aggregation for the compliance suite.
 - `skills/dsh-plugin-standards/scripts/check-plugin/invoke.mjs`: child process

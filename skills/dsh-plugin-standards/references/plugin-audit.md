@@ -275,8 +275,12 @@ choices.
   error and JSON parsing helpers.
 - `scripts/check-plugin/format.mjs`: text output formatting for check lines,
   findings and summaries.
-- `scripts/check-required-checks.mjs`: read-only CLI that compares workflow job
-  contexts with branch protection required status checks and prints the
-  handover PATCH commands for a mismatch.
+- `scripts/check-required-checks.mjs`: read-only CLI, option parsing and usage
+  for the workflow context and branch protection check.
+- `scripts/check-required-checks/workflow.mjs`: workflow YAML job and node
+  matrix parser that derives expected status check contexts.
+- `scripts/check-required-checks/protection.mjs`: required-context fixture
+  parsing, read-only `gh api` GET, context comparison and PATCH command
+  formatting.
 - `scripts/form-schema/load.mjs`: bundle evaluation and locale loading shared
   with [form-schema.md](form-schema.md).
