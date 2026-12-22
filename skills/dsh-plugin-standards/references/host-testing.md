@@ -110,10 +110,12 @@ prepare callback. The config file is a minimal Cordis entry list: write
 prepare callback, so the YAML file stays empty.
 
 `settings` is the config object passed to `host.plugin(MountedBundle, settings)`.
-Its keys must exist in the plugin's declared `Config` schema, and its leaves
-must be plain values (records, arrays, strings, booleans, numbers). Cordis
-wraps plugin config in a proxy that throws on a property the schema did not
-declare; see
+Keep its keys to the ones declared in the plugin's `Config` schema and its
+leaves as plain values (records, arrays, strings, booleans, numbers). The DSH
+loader passes config through a guarded host proxy that tolerates only declared
+fields, while a bare boot may not surface the same error for an extra key;
+keeping the test settings to declared keys keeps the composition close to the
+loader path. See
 [settings-pages.md](settings-pages.md#partial-config-entries-and-schemastery-defaults)
 for partial entries that keep absent fields absent.
 
@@ -278,9 +280,10 @@ export async function cleanup(run: Composition): Promise<void> {
 - Single-call shape instead of batch: `tools.execute({ name, arguments })` is
   not a `ToolBatchInput`. Dispatch expects `{ calls: [...], signal }`; the
   wrong shape fails with `ToolBatchExecutionError` before the tool runs.
-- Undeclared config property: Cordis wraps the plugin config in a proxy that
-  throws on a property the declared `Config` schema did not name. Keep
-  `settings` to declared keys and pass plain leaf values.
+- Undeclared config property: the DSH loader passes plugin config through a
+  guarded host proxy that tolerates only fields declared by the `Config`
+  schema, while a bare boot may mount with an extra key and hide the mismatch.
+  Keep `settings` to declared keys and pass plain leaf values.
 - Temporary config directory left behind: every `boot` needs a real
   `cordis.yml` path, so the helper creates a directory under `tmpdir()`. Skip
   `rmSync(root, { recursive: true, force: true })` and the directories pile up
