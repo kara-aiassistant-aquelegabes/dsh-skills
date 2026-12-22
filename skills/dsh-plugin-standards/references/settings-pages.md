@@ -196,3 +196,86 @@ A schema field that is not a direct page control has two routes:
 
 See [form-schema.md](form-schema.md#fields-that-are-not-page-controls) for the
 case list.
+
+## Partial Config entries and Schemastery defaults
+
+Schemastery materializes absent nested fields and defaults while it resolves
+the plugin `Config` schema, before the plugin normalizer or a layer merge sees
+the config. In `@deepseek-ai/schemastery` 3.20, this schema
+
+```ts
+z.object({
+  allowlist: z.array(
+    z.object({
+      name: z.string(),
+      args: z.array(z.string()),
+      enabled: z.boolean(),
+    }),
+  ),
+})
+```
+
+resolves `{ allowlist: [{ name: 'python3', enabled: true }] }` to:
+
+```json
+{ "allowlist": [{ "name": "python3", "args": [], "enabled": true }] }
+```
+
+The absent `args` field arrives as `[]`. Declaring the entry as a dictionary
+of allowed value types keeps it absent:
+
+```ts
+const ENTRY_VALUE = z.union([z.string(), z.array(z.string()), z.boolean()]);
+const Config = z.object({
+  allowlist: z.array(z.dict(ENTRY_VALUE)),
+});
+```
+
+That schema resolves the same input to
+`{ "allowlist": [{ "name": "python3", "enabled": true }] }` and leaves `args`
+absent.
+
+A materialized value matters when an entry merges field by field over
+built-in defaults, a catalog or another overrides layer. An overlay-only entry
+such as `{ name: 'python3', enabled: true }` then arrives with `args: []`,
+reads as an explicit value, and erases the inherited `args` and `fallbacks`
+before the merge logic runs. The same happens to nested objects and field
+defaults: a `z.object` entry with defaults fills every declared field, so a
+later layer cannot distinguish an absent field from one set to its empty or
+default value.
+
+Use the dictionary pattern, or custom validation that preserves absence, for a
+partial list or object setting where absence is semantically distinct from an
+empty value. Validate the entry meaning and normalize the merged entry in Host
+code:
+
+```ts
+const ENTRY_VALUE = z.union([z.string(), z.array(z.string()), z.boolean()]);
+
+export const Config = z.object({
+  allowlist: z
+    .array(z.dict(ENTRY_VALUE))
+    .default([])
+    .description('Partial entries merged by name and field over defaults and overlays.'),
+});
+
+type RawEntry = Readonly<Record<string, unknown>>;
+
+// Overlay-only entry: z.dict preserved the absent `args`, so merging this over
+// the catalog entry keeps the inherited args and fallbacks and changes only
+// enabled. Host code validates the merged fields (name, path, closed values)
+// after all layers combine.
+const overlay: RawEntry = { name: 'python3', enabled: true };
+```
+
+Scope the dictionary pattern to settings where absence differs from an empty
+value. When an empty array or a defaulted field is a legitimate value and no
+later layer merges over it, `z.object` entries are fine and keep stronger
+type information.
+
+For a setting edited live through a settings page, mark the field `.volatile()`
+and read the saved value in Host code when it has to apply without a remount.
+Schemastery still resolves the config when the schema validates the saved or
+patched value, so the same materialization applies; normalization belongs in
+the Host reader. [form-schema.md](form-schema.md) covers volatile fields and
+parity.

@@ -43,6 +43,11 @@ export const Config = Schema.object({
   profile values for off-step entries before tightening an existing schema;
   tightening belongs in the changelog, since it can reject previously valid
   hand-edited configs.
+- Schemastery materializes absent nested fields and defaults on `z.object`
+  entries before the plugin sees the config. For partial list or object
+  settings whose absence differs from an empty value, use the dictionary
+  pattern in
+  [settings-pages.md](settings-pages.md#partial-config-entries-and-schemastery-defaults).
 
 ### Client metadata
 
