@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import path from 'node:path'
 import { parseSource } from './agents-index/parse.mjs'
 import { loadTypeScript } from './agents-index/typescript.mjs'
+import { checkFolderIndexes, resolveRoot, writeFolderIndexes } from './agents-index/folder-links.mjs'
 import {
   BEGIN_MARKER,
   renderDataFolder,
@@ -19,13 +20,15 @@ Generate or check per-folder AGENTS.md function indexes.
 
 Options:
   --write      Create or update AGENTS.md files
-  --check      Report drift and missing descriptions without writing
+  --check      Report drift, missing descriptions and folder-index link
+               drift without writing
   --fill-from-comments
                With --write only: insert a one-line /** ... */ summary
                harvested from @returns text or a detached comment above
                each function missing a description. JavaScript and
                TypeScript only; Python files are not rewritten.
-  --recursive  Process subfolders that qualify or already have an index
+  --recursive  Process subfolders that qualify or already have an index,
+               and maintain or check folder-index links in AGENTS.md files
   --typescript <path>
                Directory with the typescript compiler API: a project
                directory, a node_modules directory, or the typescript package
@@ -41,7 +44,8 @@ current directory, this skill checkout, then sibling dsh-skills clones found
 under the target or current-directory ancestors. Python files use PYTHON,
 python3 or python (3.10 or newer); Python-only folders do not need TypeScript.
 
-Exit codes: 0 success, 1 drift/parse/missing description, 2 usage or environment error.`
+Exit codes: 0 success, 1 drift/parse/missing description/missing folder-index
+link, 2 usage or environment error.`
 
 function main(argv) {
   let options
@@ -60,7 +64,8 @@ function main(argv) {
 
   try {
     const folders = collectFolders(options.paths, options.recursive)
-    return run(folders, options)
+    const root = options.recursive ? resolveRoot(options.paths[0]) : null
+    return run(folders, options, root)
   } catch (error) {
     console.error(`agents-index: ${error.message}`)
     return error.exitCode ?? 2
@@ -132,13 +137,20 @@ function collectSubfolders(directory, folders) {
   }
 }
 
-function run(folders, options) {
+function run(folders, options, root) {
   let typescript = null
   const getTypeScript = () => {
     if (typescript === null) typescript = loadTypeScript(options.paths, options)
     return typescript
   }
   let failed = false
+  const reportedUpdates = new Set()
+  const reportUpdated = (agentsPath) => {
+    const line = `updated: ${display(agentsPath)}`
+    if (reportedUpdates.has(line)) return
+    reportedUpdates.add(line)
+    console.log(line)
+  }
   for (const folder of folders) {
     const result = processFolder(folder.path, folder.explicit, options, getTypeScript)
     if (result.skipped) continue
@@ -155,12 +167,27 @@ function run(folders, options) {
         failed = true
       }
     } else if (result.changed) {
-      console.log(`updated: ${displayPath}`)
+      reportUpdated(result.agentsPath)
     }
 
     for (const item of result.missing) {
       console.error(`missing description: ${item.file}:${item.name} (${displayPath})`)
       failed = true
+    }
+  }
+  if (options.recursive) {
+    if (options.write) {
+      const { changedFiles, errors } = writeFolderIndexes(root)
+      for (const file of changedFiles) reportUpdated(file)
+      for (const error of errors) {
+        console.error(error)
+        failed = true
+      }
+    } else {
+      for (const error of checkFolderIndexes(root)) {
+        console.error(error)
+        failed = true
+      }
     }
   }
   return failed ? 1 : 0
