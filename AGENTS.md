@@ -86,6 +86,16 @@ repository root.
   static compliance audit of a DSH plugin.
 - `skills/dsh-plugin-standards/scripts/check-plugin.mjs`: CLI for the
   one-command compliance suite over a DSH plugin.
+- `skills/dsh-plugin-standards/scripts/check-required-checks.mjs`: read-only
+  CLI that compares workflow job contexts with branch protection required
+  status checks on `development` and `main` and prints the handover PATCH
+  commands on a mismatch.
+- `skills/dsh-plugin-standards/scripts/check-required-checks/workflow.mjs`:
+  workflow YAML job and node matrix parser that derives expected status check
+  contexts.
+- `skills/dsh-plugin-standards/scripts/check-required-checks/protection.mjs`:
+  required-context fixture parsing, read-only `gh api` GET, context comparison
+  and PATCH command formatting for branch protection.
 - `skills/dsh-plugin-standards/scripts/check-plugin/run.mjs`: required-check
   matrix, child CLI execution and aggregation for the compliance suite.
 - `skills/dsh-plugin-standards/scripts/check-plugin/invoke.mjs`: child process
@@ -115,6 +125,10 @@ repository root.
   `PluginContext` for `apply(ctx, rawConfig)`, typed `ctx.get` accessor, DSH
   0.3.0-rc.1 host service shapes, boundary casts, ambient declarations for
   untyped dependencies, and typing the context in tests.
+- `skills/dsh-plugin-standards/references/host-testing.md`: bare Cordis
+  composition for Host integration tests, `sessionProjections` stub, native
+  `ToolRegistry` root, `SystemPrompt` and `ToolRuntime` boot, batch tool
+  dispatch, and cleanup.
 - `skills/dsh-plugin-standards/assets/searchable-select.js`: searchable
   single-select component built on the native `Menu`.
 - `skills/dsh-plugin-standards/assets/searchable-multi-select.js`: searchable

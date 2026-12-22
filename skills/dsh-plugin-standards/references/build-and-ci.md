@@ -338,6 +338,12 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   after upgrading the skill so the committed copy matches the new template.
   `scripts/check-plugin.mjs` runs `init-ts-plugin.mjs --check` for a TypeScript
   plugin with a client.
+- After the migration or any later change to `.github/workflows/test.yml`, run
+  `scripts/check-required-checks.mjs <owner>/<repo>` and update the required
+  status checks on `development` and `main` as described in
+  [Protected branches and check-context migration](#protected-branches-and-check-context-migration).
+  A renamed job or a changed matrix changes the context GitHub reports; a
+  green pull request stays `BLOCKED` until branch protection matches.
 
 ## CI
 
@@ -385,6 +391,61 @@ jobs:
   tracked file in `dist/`, and `test -z "$(git status --porcelain -- dist)"`
   fails on untracked output too. The scaffold workflow includes both and a
   lockfile guard that runs first and names the offending link.
+
+## Protected branches and check-context migration
+
+The canonical Node 24 workflow has one job named `test`, so GitHub records the
+required status check context as `test`. An older Node 22/24 matrix produced
+two contexts, `test (22)` and `test (24)`. Renaming the job or changing its
+matrix changes the context GitHub reports. After `dsh-vault-secrets` moved
+from the matrix to the canonical workflow, the checks turned green and the
+pull request stayed `BLOCKED` because `development` and `main` still required
+the old contexts. Update both branch protections in the same change that
+renames a job or changes its matrix.
+
+The read-only helper `scripts/check-required-checks.mjs` parses the workflow
+YAML without a YAML dependency, derives `test` for a single job and
+`<job> (<version>)` for a node matrix, compares the result with branch
+protection (a read-only `gh api` GET, or a `--required` JSON file for offline
+checks) and prints the exact commands for any mismatch:
+
+```sh
+node <skill-dir>/scripts/check-required-checks.mjs <owner>/<repo>
+node <skill-dir>/scripts/check-required-checks.mjs <owner>/<repo> \
+  --required contexts.json
+```
+
+`--branch` is repeatable and defaults to `development` and `main`;
+`--workflow` defaults to `.github/workflows/test.yml`; `--json` prints
+`{ ok, branches, ... }` with `branch`, `required`, `expected`, `match` and
+`patchCommand` per branch. Exit codes: `0` all match, `1` any mismatch, `2`
+usage or environment error. The helper writes no files and makes no mutating
+API call.
+
+When a branch mismatches, update the required status checks with a PATCH and
+the new context list. The body is:
+
+```json
+{"strict":true,"contexts":["test"]}
+```
+
+Write it to a temporary file and PATCH each protected branch:
+
+```sh
+printf '%s\n' '{"strict":true,"contexts":["test"]}' > /tmp/required-status-checks-development.json
+gh api -X PATCH repos/<owner>/<repo>/branches/development/protection/required_status_checks --input /tmp/required-status-checks-development.json
+printf '%s\n' '{"strict":true,"contexts":["test"]}' > /tmp/required-status-checks-main.json
+gh api -X PATCH repos/<owner>/<repo>/branches/main/protection/required_status_checks --input /tmp/required-status-checks-main.json
+```
+
+`PUT` on `/required_status_checks` returns HTTP 404 `Not Found`; `PATCH` with
+`--input` is the method that updates the protection. This is an administrator
+raw API write outside the `gh issue`, `gh pr` and `gh release` carve-out of
+the `github-cli` skill: the agent hands these exact commands to the operator
+and does not retry through another API. After the PATCH, rerun
+`scripts/check-required-checks.mjs` to confirm both branches match; the
+blocked pull request becomes `CLEAN` once the required context equals the
+workflow's job context.
 
 ## Lockfile hygiene
 
