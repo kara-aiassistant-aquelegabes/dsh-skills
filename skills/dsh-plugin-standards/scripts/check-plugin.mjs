@@ -7,13 +7,24 @@
  * apply to the plugin as required. A required check that cannot run becomes a
  * `required-check-skipped` problem.
  */
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatCheckLine, formatFinding, formatOkSummary, formatProblemSummary } from './check-plugin/format.mjs';
 import { runPluginChecks } from './check-plugin/run.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
+
+/** Whether this script is the process entry point, following symlinks. */
+function isMain() {
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(SELF);
+  } catch {
+    return false;
+  }
+}
+
 const USAGE = `Usage: node check-plugin.mjs <plugin-dir> [options]
 
 Run the full DSH plugin compliance suite: static audit, form schema parity,
@@ -146,6 +157,6 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) {
+if (isMain()) {
   process.exitCode = await main();
 }
