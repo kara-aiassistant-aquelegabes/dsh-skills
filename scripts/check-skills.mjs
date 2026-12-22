@@ -5,12 +5,24 @@
 //
 // Exit codes: 0 clean, 1 problems found, 2 bad usage.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SELF = fileURLToPath(import.meta.url);
 const DEFAULT_ROOT = path.resolve(HERE, '..');
+
+/** Whether this script is the process entry point, following symlinks. */
+function isMain() {
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(SELF);
+  } catch {
+    return false;
+  }
+}
+
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const REQUIRED_ROOT_FILES = [
   'AGENTS.md',
@@ -192,6 +204,6 @@ function main() {
   process.stdout.write('ok: skills repository passes validation\n');
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain()) {
   main();
 }
