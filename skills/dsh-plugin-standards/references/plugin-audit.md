@@ -74,6 +74,8 @@ explains a `dirty` or `skipped` result.
 | `locale-ids` | `dsh-plugin-standards` | Dictionaries from the built client bundle or `locale/*.json`: exact `en`, `pt`, `es`, `zh` ids (rejecting `pt-BR`, `zh-CN` and others), equal flattened key sets. When `locale/` exists its files are validated even if the client bundle also carries dictionaries. A client UI with no dictionaries anywhere is reported. |
 | `client-controls` | `dsh-plugin-standards` | Client source has no raw `<select>`, `<button>` or `<input>` element or `h`/`create`/`createElement` factory for them, imports `@deepseek-ai/dsh-client-ui-primitives/client`, and uses the required native atoms when form metadata is available: `Switch` for boolean fields, `SegmentedTabs` for two or more tabs, `createSearchableSelect` or `SearchableSelect` plus `Menu` for model fields, and `Input` or `SettingsValueField` for non-boolean fields. Missing metadata is a warning, not a problem. |
 | `config-split` | `coding-standards` | When `config.json` exists, exactly one non-test source file reads or imports it. A `config.ts`/`config.js` module exporting `Config` is accepted at any depth. Without that export, a canonical module (plugin root or `src/config.*`) or a nested module declaring a schemastery-shaped schema under another name (imports schemastery, assigns `Schema.*`, or exports a schema-shaped object) is reported; another nested feature store module named `config.*` is silent. A registered settings slot (`plugins.bundle.config`, `plugins.row.config`, `settings.section`) with no module exporting `Config` anywhere is reported. |
+| `config-duplication` | `coding-standards` | Warning, not a problem. Passes the discovered hand-written source files to the sibling `coding-standards/scripts/config-duplication/scan.mjs` scanner, which skips tests, fixtures, generated banners, declarations and minified files. A constant whose value appears in two or more different files is reported at each file and line with the value, the other `file:line` entries and a reminder to move shared limits or defaults to `config.json`. When the sibling scanner is not installed the rule adds one warning at `.` line 1 and the audit continues. |
+| `detached-method-cast` | `dsh-plugin-standards` | Warning, not a problem. In non-test hand-written source files after stripping comments and literals, finds `const`/`let`/`var name = object.method as <function type>` where the cast is visibly a function type (`(...) => ...`, a parenthesized arrow type or `Function`) and the variable is invoked bare as `name(...)` in the same file. Optional chains on the object (`svc?.method`) count. A variable only called through `name.call(...)` or `name.bind(...)`, or never invoked bare, is ignored. The warning names the method chain, the variable and the cast declaration line. |
 | `package-files` | `dsh-plugin-standards` | `package.json` `files` includes `dist` when `dist` exists or `main`/`exports` reference it, includes `config.json` when present, every exact `files` entry exists, and every `exports` target path exists or matches at least one file for wildcard targets. |
 | `lockfile-links` | `dsh-plugin-standards` | `package-lock.json`, when present, must parse as JSON and must not contain local link entries (`"link": true`) or `resolved` paths with `..` segments under `packages` or `dependencies`. Each finding points at the lockfile line and tells how to regenerate the lockfile from clean `node_modules`. A missing lockfile is silent. |
 | `dist-freshness` | `dsh-plugin-standards` | When `dist` exists and `package.json` references it through `main`, `types`, `exports` or `files`, every `dist` file must be tracked by git and match the working tree. Untracked or ignored files are problems with `dist file is not tracked by git; commit the build output`; modified, deleted, staged or added tracked files are problems with `committed dist differs from the working tree; run the build and commit dist (CI runs build and tests before audit)`. An untracked `dist` that the package does not reference, a missing git worktree and a failed git command are skipped with a warning. |
@@ -102,6 +104,16 @@ explains a `dirty` or `skipped` result.
 - `config-split` recognizes imports, `require`, `new URL('...config.json')` and
   `readFileSync`/`readFile` calls. A loader that builds the path indirectly is
   not detected.
+- `detached-method-cast` is lexical: it matches `const`/`let`/`var`
+  declarations cast to a visibly function type and a bare `name(...)` call in
+  the same non-test source file. It does not catch inline
+  `(svc.method as ...)(...)` casts, type aliases that hide the function shape,
+  or a bare call in another file.
+- `config-duplication` is warning-only and heuristic. It relies on a tunable
+  name vocabulary to tell limits from domain constants, evaluates arithmetic
+  equivalence only for pure numeric literals (for example `512 * 1024` equals
+  `524288`), and skips trivial values, messages and domain constants. A
+  missing sibling scanner becomes a warning and never fails the audit.
 - The audit and the compliance suite do not check GitHub branch protection
   required status checks. After changing a workflow job name or matrix, run
   `scripts/check-required-checks.mjs <owner>/<repo>` and follow the Protected
@@ -273,6 +285,8 @@ choices.
   control detection.
 - `scripts/audit/content.mjs`: locale ids, client controls and config split
   rules.
+- `scripts/audit/warnings.mjs`: detached method cast and config duplication
+  warning rules.
 - `scripts/audit/package.mjs`: package files/exports, lockfile links and dist
   freshness rules.
 - `scripts/check-plugin.mjs`: CLI and option parsing for the one-command
