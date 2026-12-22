@@ -10,7 +10,7 @@
  * rerun. --check compares the canonical files byte for byte (the client pair
  * is existence-only) and validates the manifest without writing.
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderClientScript } from './build-client.mjs';
@@ -26,6 +26,17 @@ import {
 } from './scaffold/templates.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
+
+/** Whether this script is the process entry point, following symlinks. */
+function isMain() {
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(SELF);
+  } catch {
+    return false;
+  }
+}
+
 const USAGE = `Usage: node init-ts-plugin.mjs <plugin-dir> --write|--check [options]
 
 Write or check the canonical TypeScript DSH plugin scaffold: four tsconfig
@@ -588,6 +599,6 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) {
+if (isMain()) {
   process.exitCode = main();
 }

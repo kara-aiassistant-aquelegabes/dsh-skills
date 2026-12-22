@@ -10,13 +10,24 @@
  * reported as a checklist, never edited.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UsageError, writeScaffold } from './init-ts-plugin.mjs';
 import { DEFAULT_ENTRY, DEFAULT_OUT, resolvePackageId } from './scaffold/templates.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
+
+/** Whether this script is the process entry point, following symlinks. */
+function isMain() {
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(SELF);
+  } catch {
+    return false;
+  }
+}
+
 const USAGE = `Usage: node migrate-layout.mjs <plugin-dir> --dry-run|--write [options]
 
 Move an existing JavaScript plugin into the TypeScript scaffold layout:
@@ -396,4 +407,4 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === SELF) process.exitCode = main();
+if (isMain()) process.exitCode = main();
