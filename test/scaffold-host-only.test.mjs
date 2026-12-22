@@ -115,7 +115,7 @@ test('write --host-only emits Host-only files and package fields without client 
   assert.deepEqual(pkg.files, ['dist', 'README.md']);
   assert.equal(pkg.dsh.client, undefined);
   assert.deepEqual(pkg.dsh, { bundle: { patch: './cordis.patch.yml' } });
-  assert.deepEqual(pkg.engines, { node: '>=24' });
+  assert.deepEqual(pkg.engines, { node: '>=24', dsh: '>=0.3.0-rc.1' });
   assert.equal(pkg.scripts.build, 'tsc -p tsconfig.build.json');
   assert.equal(pkg.scripts.typecheck, 'tsc -p tsconfig.test.json --noEmit');
   assert.equal(pkg.scripts.pretest, 'npm run build');

@@ -200,25 +200,94 @@ imports). It is not a general direct-import endorsement.
 
 ## Committed dist versus prepare and allowBuilds
 
-Profile pins resolve as `github:<owner>/<repo>#v<version>`. A GitHub tag
-install is a git dependency: pnpm copies its source and does not run its build
-scripts unless the profile allows them through `allowBuilds`. Without that
-permission a `prepare` script is skipped, so a plugin that gitignores `dist/`
-installs with no entry file and fails at import. For git sources pnpm 11.21+
-matches an `allowBuilds` key shaped like
-`<package>@git+https://github.com/<owner>/<repo>.git`; a bare package name does
-not authorize the build.
+A plugin can ship `dist/` in git or let `prepare` build it at install time.
+The upstream [`dsh-web`](https://github.com/zhu1090093659/dsh-web) repository
+uses the uncommitted build pattern: `packages/*/lib/` is gitignored,
+`prepare` and `build` scripts generate it with `tsgo` and `tsdown`, and
+release CI runs `pnpm build` before `pnpm -r publish`, so published npm
+tarballs carry `lib/` while git does not. Its repository also contains
+Host-only packages and declares DSH runtime compatibility with
+`dsh.engines.dsh`. DSH 0.3.0-rc.1 reads top-level `engines.dsh` first and
+falls back to `@deepseek-ai/dsh*` peerDependencies when it is absent
+(verified in
+`/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-app-boot/lib/index.js`
+and `docs/user/develop/basic/publish.md`), so `dsh.engines.dsh` is not read
+by this runtime.
+
+Plugin repositories install from a GitHub tag with npm tooling, which changes
+the trade-offs:
+
+- **Profile pins.** `github:<owner>/<repo>#v<version>` resolves as a git
+  dependency.
+- **pnpm 10.34.9 probe with Node v24.24.0.** A git-hosted dependency with a
+  `prepare` script installs only when `onlyBuiltDependencies` in the profile's
+  `pnpm-workspace.yaml` contains the exact key
+  `<package>@git+https://github.com/<owner>/<repo>.git#<40-char commit>`.
+  Each new commit or tag changes the key. The `allowBuilds` map is pnpm 11
+  syntax and pnpm 10.34.9 does not recognize it, even though the DSH
+  0.3.0-rc.1 failure hint names `allowBuilds`.
+- **Failure text.** Without the key pnpm aborts the install with
+  `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`:
+
+  ```text
+  ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED Failed to prepare git-hosted package fetched from "...": The git-hosted package "<name>@<version>" needs to execute build scripts but is not in the "onlyBuiltDependencies" allowlist.
+  ```
+
+  The error prints the exact key to add for the current commit, for example
+  `"<package>@git+https://github.com/<owner>/<repo>.git#<40-char commit>"`. Add
+  it to `onlyBuiltDependencies` in the profile's `pnpm-workspace.yaml` and run
+  `pnpm -C <profile> install` again. A new tag needs a new key. Do not edit
+  the plugin repository to silence the error.
+- **Install requirements.** The prepare build needs the plugin's
+  `devDependencies`, the Node toolchain and network access at install time,
+  and the build must work on the user machine.
+- **Release tarball alternative.** `npm pack` runs `prepare`, writes `dist/`
+  and includes it in the tarball. A probe on a source-only clone produced
+  `package/dist/index.js` and `package/package.json`. Attach the tarball to a
+  GitHub Release and pin its `https://...tgz` URL in the profile; DSH install
+  specs accept `.tgz` tarball URLs. A probe installed that tarball with pnpm
+  10.34.9 and an empty `onlyBuiltDependencies`, and the entry imported
+  normally. That avoids the build allowlist at the cost of a different
+  update flow: the DSH git update path does not apply to tarball bundles, so
+  each release uploads a new asset and the profile changes its pinned URL.
 
 | Approach | Install behavior | Trade-off |
 |---|---|---|
 | Commit `dist/` | The tag ships ready Host output and browser bundle; install only fetches it | Generated files in history, kept honest by CI |
-| Gitignore `dist/` with `prepare` | Build runs at install only when build scripts are allowed | Needs `allowBuilds` in every profile, the toolchain and dependencies at install time, and a working build on the user machine |
+| Gitignore `dist/` with `prepare` | Build runs at install only when the profile lists the exact pnpm git dependency key | Needs `onlyBuiltDependencies` in every profile, the toolchain, devDependencies and network at install time; a new tag needs a new key |
+| Release tarball | `npm pack` builds `dist/` and the profile installs the `.tgz` URL | No build allowlist, but a release asset and a different update flow |
 
-Recommendation for a GitHub tag-pinned DSH plugin: commit `dist/` and do not
-rely on `prepare`. Run `npm run build` after editing `src/`, commit the updated
-`dist/`, and let CI prove that the committed output matches the source. A
-manual release flow runs the build before creating the annotated tag and the
-GitHub Release.
+Recommendation for a GitHub tag-pinned DSH plugin: commit `dist/` by default,
+because installs stay offline and reproducible. Use
+`init-ts-plugin.mjs --write --no-committed-dist` when the repository should
+not carry generated output, and treat the profile `onlyBuiltDependencies`
+key as part of every release. A manual release flow runs the build before
+creating the annotated tag and the GitHub Release.
+
+## Patterns from dsh-web
+
+Adopted from [`dsh-web`](https://github.com/zhu1090093659/dsh-web):
+
+- Uncommitted build output generated by `prepare`, with the build output
+  ignored in git and `dist` kept in `files`.
+- Host-only packages: the `--host-only` scaffold, with no client files,
+  exports or toolchain pins.
+- CI building from source: `npm ci` and `npm test`, where `pretest` runs the
+  build.
+- A canonical DSH runtime declaration in top-level `engines.dsh`.
+
+Not adopted, and why:
+
+- `tsdown` and `tsgo` with the shared build preset. Our scaffold vendors
+  `scripts/build-client.mjs` and compiles the Host with `tsc`.
+- npm registry publishing as the distribution flow. Our plugins install from
+  GitHub tags or release tarballs.
+- The root alias bundle, which is specific to the dsh-web monorepo.
+- `vitest` as the test runner. Our tests run with `node --test` on Node 24
+  type stripping.
+- `dsh.engines.dsh`. DSH 0.3.0-rc.1 does not read it; it reads top-level
+  `engines.dsh` first and falls back to `@deepseek-ai/dsh*`
+  peerDependencies.
 
 ## package.json
 
@@ -252,7 +321,7 @@ for a tag-installed plugin:
     "CHANGELOG.md",
     "LICENSE"
   ],
-  "engines": { "node": ">=24" },
+  "engines": { "node": ">=24", "dsh": ">=0.3.0-rc.1" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": { "platform": "web", "immediately": true }
@@ -283,11 +352,24 @@ for a tag-installed plugin:
   docs you want shipped. `package.json` itself is always included as package
   metadata, so generated code may read it with
   `new URL('../package.json', import.meta.url)` for the version string.
+- `engines.dsh` declares the DSH runtime range. The scaffold writes
+  `>=0.3.0-rc.1` when absent, preserves an existing value and validates a
+  string matching `/^>=\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/`. DSH
+  0.3.0-rc.1 reads top-level `engines.dsh` first and falls back to
+  `@deepseek-ai/dsh*` peerDependencies only when it is absent. Do not copy
+  `dsh.engines.dsh` from dsh-web; the 0.3.0-rc.1 runtime does not read it.
 - Declare the DSH packages the Host supplies in `peerDependencies` (the real
   plugin uses `"*"`) and also list exact, pinned copies in `devDependencies`.
   The dev copies supply types and modules for standalone `tsc` and tests; the
   peers state the runtime contract. Update both when moving the host runtime,
   and pin the dev copies without `^` or `~` so the lockfile is reproducible.
+- Do not add `peerDependencies["@deepseek-ai/dsh"]` automatically. dsh-web
+  uses that peer convention, but our plugin repositories use npm, and npm 7+
+  auto-installs a non-optional peer, which would drag the full
+  `@deepseek-ai/dsh` CLI into every plugin dev install. In an npm repository
+  declare that peer only together with
+  `peerDependenciesMeta["@deepseek-ai/dsh"] = { "optional": true }`, or use a
+  pinned `devDependencies` entry instead.
 - Set `skipLibCheck: true` in the base config. The published declarations of
   the DSH peers reach imports such as `@deepseek-ai/dsh-attachment` and
   `@deepseek-ai/dsh-package-manifest`, which this plugin does not install.
@@ -314,6 +396,31 @@ scaffold, which emits `tsconfig.base.json`, `tsconfig.build.json`,
 Host-only toolchain. Existing client files on disk are not deleted
 automatically. `--check` without `--host-only` auto-detects the mode from the
 package client signals, `src/client/entry.ts` and root tsconfig files.
+
+Add `--no-committed-dist` for a prepare-built plugin, alone or with
+`--host-only`. `--write --no-committed-dist` adds
+`"prepare": "npm run build"` to the `package.json` scripts (the canonical
+`build`, `typecheck`, `pretest` and `test` scripts stay in client or Host-only
+form), appends `dist/` to `.gitignore` when no existing line already ignores
+dist (creating `.gitignore` when missing and preserving all existing content),
+and writes the workflow variant with the lockfile guard, `npm ci` and
+`npm test` but without the committed dist step. `dist` stays in `files`
+because npm and pnpm packing still need it. The command never deletes `dist/`
+from disk. When `git ls-files -- dist` lists tracked files, `--write` prints
+`scaffold: warning dist is tracked by git; run "git rm -r --cached dist" and
+commit the .gitignore change` and returns the same warning in the `warnings`
+array with `--json` (the entry carries `source: "git"`, `field: "git"` and
+`entry: "dist"`). Run `git rm -r --cached dist` and commit the ignore change
+to untrack the output.
+
+`--check --no-committed-dist` validates prepare mode: `scripts.prepare` is
+`npm run build`, `.gitignore` ignores dist (`gitignore-dist`), and the
+workflow matches the no-dist template. Without the flag, `--check` selects
+prepare mode when both `scripts.prepare` and a dist ignore are present,
+committed mode when neither is present, and reports the missing piece when
+only one signal exists: `scripts.prepare is missing; add "prepare": "npm run
+build" or remove the dist ignore` or `.gitignore does not ignore dist; add
+dist/ or remove scripts.prepare`.
 
 ### Migrating an existing JavaScript plugin
 
@@ -349,6 +456,10 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   `--host-only` moves `lib/` and `test/` only, rejects a tree that still has
   `client/src/` or root `client.js` with exit `2`, and delegates
   `init-ts-plugin --host-only --write` instead of the client scaffold.
+  `--no-committed-dist` passes through to the delegated
+  `init-ts-plugin --write --no-committed-dist`; the dry-run note names the
+  prepare-built scaffold and, when `dist` is tracked by git, the checklist
+  adds `git rm -r --cached dist`.
 - Tracked `scripts/*.mjs` and `scripts/*.js` are not converted by default:
   each one is named in the checklist as
   `checklist: scripts/spike.mjs: tracked script outside the migrated tree; port it by hand or pass --include-scripts`.
@@ -381,8 +492,10 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   is merged, not replaced: `main`, `types`, `exports` (`.` with `types` before
   `default`, `./client` in client mode, `./package.json`, preserving extra
   exports),
-  `files` containing `dist`, `engines.node` `>=24`, the `build`, `typecheck`,
-  `pretest` and `test` scripts, and exact pins for `@types/node` `24.9.2`,
+  `files` containing `dist`, `engines.node` `>=24`, `engines.dsh`
+  `>=0.3.0-rc.1` when absent (an existing value is preserved), the `build`,
+  `typecheck`, `pretest` and `test` scripts (plus `prepare` with
+  `--no-committed-dist`), and exact pins for `@types/node` `24.9.2`,
   `@types/react` `19.3.4`, `esbuild` `0.28.2` and `typescript` `5.9.3`
   (`@types/node` and `typescript` only with `--host-only`); other scripts,
   dependencies, `description`, `version` and exports stay. With `--host-only`
@@ -414,7 +527,13 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
   after upgrading the skill so the committed copy matches the new template.
   `scripts/check-plugin.mjs` runs `init-ts-plugin.mjs --check` for every
   TypeScript plugin: client mode when the package declares a client or
-  `src/client/entry.ts` exists, Host-only mode otherwise.
+  `src/client/entry.ts` exists, Host-only mode otherwise. The scaffold check
+  auto-detects prepare mode from `scripts.prepare` and the dist ignore, so
+  `--no-committed-dist` plugins pass without an extra flag. In prepare mode
+  the audit accepts generated dist targets that are not on disk and skips
+  committed dist freshness, but `form-schema` and `client-bundle` still read
+  `dist/`; run `npm run build` or `npm test` (whose `pretest` builds `dist/`)
+  before `scripts/check-plugin.mjs`.
 - After the migration or any later change to `.github/workflows/test.yml`, run
   `scripts/check-required-checks.mjs <owner>/<repo>` and update the required
   status checks on `development` and `main` as described in
@@ -424,8 +543,9 @@ node <skill-dir>/scripts/migrate-layout.mjs <plugin-dir> --write
 
 ## CI
 
-The plugin workflow runs on Node 24, installs from the lockfile, tests, and
-checks that the committed build matches the source:
+The plugin workflow runs on Node 24, installs from the lockfile and tests.
+The committed-dist variant also checks that the committed build matches the
+source:
 
 ```yaml
 name: test
@@ -468,6 +588,47 @@ jobs:
   tracked file in `dist/`, and `test -z "$(git status --porcelain -- dist)"`
   fails on untracked output too. The scaffold workflow includes both and a
   lockfile guard that runs first and names the offending link.
+
+The prepare-built variant (`--no-committed-dist`) omits the committed dist
+step and relies on `npm test`, whose `pretest` builds `dist/`:
+
+```yaml
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check lockfile has no local links
+        run: |
+          if grep -nE '"link": *true|\.\./\.\.' package-lock.json; then
+            echo 'package-lock.json contains a local link' >&2
+            exit 1
+          fi
+      - name: Install dependencies
+        run: npm ci
+      - name: Test
+        run: npm test
+```
+
+- The lockfile guard and `npm ci` stay, so a local link or missing pinned
+  devDependency still fails before the tests run.
+- `pretest` runs `npm run build`, so the test suite and
+  `build-client.mjs --check` see a fresh `dist/`. There is no
+  `git diff --exit-code -- dist` step because `dist/` is not tracked.
+- `dist/` may remain absent from a local checkout until `npm test` or
+  `npm run build` runs. The audit accepts missing generated dist targets in
+  this mode, but `form-schema` and `client-bundle` in
+  `scripts/check-plugin.mjs` read `dist/`, so build first.
 
 ## Protected branches and check-context migration
 

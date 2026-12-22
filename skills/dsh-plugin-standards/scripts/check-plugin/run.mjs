@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditPlugin } from '../audit/check.mjs';
-import { packageDeclaresClient } from '../scaffold/templates.mjs';
+import { packageDeclaresClient } from '../scaffold/package.mjs';
 import {
   EnvironmentError,
   findingsFromPayload,
