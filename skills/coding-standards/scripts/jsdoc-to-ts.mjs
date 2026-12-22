@@ -13,16 +13,6 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SELF = path.join(SCRIPT_DIR, 'jsdoc-to-ts.mjs');
 
-/** Whether this script is the process entry point, following symlinks. */
-function isMain() {
-  if (process.argv[1] === undefined) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(SELF);
-  } catch {
-    return false;
-  }
-}
-
 const SOURCE_EXTENSIONS = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts']);
 const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'vendor']);
 const PRIMITIVES = new Set(['string', 'number', 'boolean', 'symbol', 'bigint', 'void', 'never', 'unknown']);
@@ -402,6 +392,6 @@ function main(argv) {
   if (options.check && (wouldChange || punchCount > 0)) return 1;
   return 0;
 }
-if (isMain()) {
+if (process.argv[1] !== undefined && (() => { try { return realpathSync(process.argv[1]) === realpathSync(SELF); } catch { return false; } })()) {
   process.exitCode = main(process.argv.slice(2));
 }

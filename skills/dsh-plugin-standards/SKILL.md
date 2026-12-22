@@ -92,15 +92,25 @@ say in the summary that the baseline skill was not installed.
 - Reuse the native components named in this skill before creating a new
   control. Only create a local component when no native atom covers the need.
 - A TypeScript plugin starts from `scripts/init-ts-plugin.mjs <plugin-dir>
-  --write` and keeps the scaffold current with `--check`: the four tsconfig
-  files, the vendored `scripts/build-client.mjs` with embedded defaults, the CI
-  workflow and the canonical `package.json` fields.
+  --write` and keeps the scaffold current with `--check`: the client scaffold
+  owns four tsconfig files, the vendored `scripts/build-client.mjs` with
+  embedded defaults and the starter client test pair; `--host-only` owns three
+  tsconfig files, no client export, no client bundler or test pair, no
+  `@types/react`/`esbuild` pins, and Host-only scripts. Both modes carry the
+  CI workflow and canonical `package.json` fields including `engines.dsh`
+  (`>=0.3.0-rc.1`), the `dist` files entry, and `engines.node` `>=24`.
+  `--no-committed-dist` adds `prepare: "npm run build"`, a `dist/` entry in
+  `.gitignore` and the workflow variant without the committed-dist step.
 - Porting an existing JavaScript plugin moves with
   `scripts/migrate-layout.mjs <plugin-dir> --dry-run|--write` (`lib/` to
   `src/`, `client/src/` to `src/client/entry.ts`, sources and tests to `.ts`,
   root `client.js` removed, test imports repointed to `../dist/`), then
-  delegates the scaffold write; the printed checklist items (source-text
-  tests, old-path literals, directory scans by name) stay a hand fix.
+  delegates the scaffold write. In git it plans from tracked files, ignores
+  untracked scratch outside owned paths, names blocking files, leaves tracked
+  `scripts/` files in the checklist unless `--include-scripts` converts and
+  rewrites them, and accepts `--host-only` and `--no-committed-dist`; the
+  printed checklist items (source-text tests, old-path literals, directory
+  scans by name) stay a hand fix.
 - A plugin client with TypeScript or imports ships one wrapped CommonJS bundle
   produced by `scripts/build-client.mjs`; `react` and
   `@deepseek-ai/dsh-client-ui-primitives/client` stay external and `--check`
@@ -127,11 +137,26 @@ say in the summary that the baseline skill was not installed.
   reads optional services through one typed `ctx.get<T>(name)` accessor with a
   nullish check and local structural interfaces, waits for late services with
   `ctx.inject([...])`, uses `import type` for host types, never uses `any`,
-  and keeps `as unknown as` to documented single-site boundary adapters; see
-  [references/host-services.md](references/host-services.md).
+  keeps `as unknown as` to documented single-site boundary adapters, calls
+  host service methods on the service object (a cast to a function type also
+  detaches `this`), and covers them with receiver-dependent test doubles; see
+  [references/host-services.md](references/host-services.md). Host integration
+  tests that need the real `ToolRegistry` and `SystemPrompt` follow
+  [references/host-testing.md](references/host-testing.md).
+- Partial list or object Config entries that merge over defaults, a catalog or
+  overrides use a dictionary-union schema (`z.dict` with scalar/list values)
+  or validation that preserves absent fields, because a `z.object` entry makes
+  Schemastery materialize absent arrays as `[]` before the normalizer sees
+  them; validate the merged meaning in Host code. See
+  [references/settings-pages.md](references/settings-pages.md#partial-config-entries-and-schemastery-defaults).
 - Before closing plugin work, run `scripts/check-plugin.mjs` over the plugin
   as the one compliance command and fix the reported problems. Use
   `scripts/audit-plugin.mjs` for a focused static audit of the source rules.
+  Warning-only rules (`detached-method-cast`, `config-duplication`,
+  `client-controls` without built metadata) stay in the warnings list and do
+  not fail the suite. After a workflow job or matrix change, run
+  `scripts/check-required-checks.mjs <owner>/<repo>` and hand the printed
+  `PATCH` commands to the operator; the helper never writes branch protection.
 
 ## References
 
@@ -146,8 +171,9 @@ say in the summary that the baseline skill was not installed.
 | [references/client-bundling.md](references/client-bundling.md) | Building, wrapping or checking the browser client bundle, the bundled client test harness, its externals, `--check` in CI and package files |
 | [references/form-schema.md](references/form-schema.md) | Checking that `FIELDS`, volatile fields, bounds, defaults and locale keys match the Host `Config` schema |
 | [references/plugin-audit.md](references/plugin-audit.md) | Running the compliance audit or the one-command compliance suite over a plugin and interpreting its rule results |
-| [references/build-and-ci.md](references/build-and-ci.md) | Building or porting a DSH plugin to TypeScript, writing or checking the `init-ts-plugin.mjs` scaffold, packaging `dist/`, or setting up its CI and lockfile |
-| [references/host-services.md](references/host-services.md) | Typing the Host half: minimal `PluginContext`, typed `ctx.get` accessors, host service shapes, boundary casts, ambient declarations and test doubles |
+| [references/build-and-ci.md](references/build-and-ci.md) | Building or porting a DSH plugin to TypeScript, client or Host-only scaffold, committed or prepare-built `dist/`, dsh-web package patterns, `engines.dsh`, protected-branch check contexts, CI and lockfile |
+| [references/host-services.md](references/host-services.md) | Typing the Host half: minimal `PluginContext`, typed `ctx.get` accessors, host service shapes, boundary casts, receiver-aware method calls, ambient declarations and test doubles |
+| [references/host-testing.md](references/host-testing.md) | Booting a bare Cordis composition with real `SystemPrompt` and `ToolRuntime` for Host integration tests, batch dispatch and cleanup |
 | [references/live-reload.md](references/live-reload.md) | Upgrading an installed plugin in a running host, changing `main` or `exports`, or diagnosing a reload that left no mount record |
 
 ## Working with existing plugin code
@@ -234,9 +260,11 @@ candidates.
   audit, including `dist-freshness` and `lockfile-links`; use the focused
   scripts for a single check.
 - Confirm `scripts/check-plugin.mjs` reports no problems, or explain any
-  remaining warnings. Untracked or ignored `dist/` files are problems when
-  `package.json` references `dist`; a `package-lock.json` local link is also a
-  problem.
+  remaining warnings. In committed-dist mode untracked or ignored `dist/`
+  files are problems when `package.json` references `dist`; in prepare mode
+  (`scripts.prepare` plus a `.gitignore` dist entry) dist freshness is skipped
+  and tracked `dist` files are a warning. A `package-lock.json` local link is
+  always a problem.
 - Run the plugin's tests and any locale key parity test it has.
 - Confirm every new key exists in `en`, `pt`, `es`, and `zh`.
 - Confirm a settings page with categories has tabs, independent switches and
@@ -248,9 +276,13 @@ candidates.
   accessible name, and sits next to the settings gear when both exist.
 - Confirm every hideable panel uses the native eye icons and leaves a visible
   control to restore it.
-- When the plugin has a build, confirm `dist/` was rebuilt and committed,
-  `package-lock.json` has no local link entries, and the checks in
-  [references/build-and-ci.md](references/build-and-ci.md) pass.
+- When the plugin has a build, confirm `dist/` was rebuilt and committed in
+  committed-dist mode, or rebuilt by `prepare` and ignored in prepare mode;
+  confirm `package-lock.json` has no local link entries, the scaffold passes
+  with the chosen mode flags, and the checks in
+  [references/build-and-ci.md](references/build-and-ci.md) pass. After a
+  workflow job or matrix change, run `scripts/check-required-checks.mjs` and
+  hand over any printed branch-protection `PATCH` commands.
 - When the change upgrades a running plugin or moves `main` or `exports`,
   confirm the new generation by its mount record or version output and follow
   the upgrade checklist in
