@@ -89,7 +89,9 @@ export interface PluginContext {
 - **`rawConfig`.** The loader passes the parsed configuration. Type the
   parameter as `unknown` (or the schema type exported from `config.ts`) and
   read volatile fields through the Config module; see
-  [settings-pages.md](settings-pages.md).
+  [settings-pages.md](settings-pages.md). Schemastery can materialize absent
+  nested fields on a `z.object` entry before the plugin reads the config; see
+  [settings-pages.md](settings-pages.md#partial-config-entries-and-schemastery-defaults).
 - **Real types or local protocols.** When the plugin declares the host
   package and wants the full contract, use the imported type directly, for
   example `readonly agents: AgentRegistry;` or `readonly webServer?: WebServer;`.
@@ -143,6 +145,19 @@ const title = typeof rawTitle?.title === 'string' ? rawTitle.title.trim() : '';
 - **Call methods on the service object.** Keep the receiver when a method is
   extracted for a guard (`const register = service?.register`) and invoke it
   with `register.call(service, ...)`; a detached class method loses `this`.
+  A cast to a function type detaches the method the same way:
+  `const listModels = llm.listModels as (providerId: string) => Promise<ModelInfo[] | undefined>;`
+  followed by `await listModels(provider.id)` calls with no receiver. Host
+  services such as `LlmRuntime.listModels` are class methods that call
+  `this.registration(provider)`, so each call fails with
+  `Cannot read properties of undefined (reading 'registration')`. Keep the
+  method-call form on the service object
+  (`await llm.listModels(provider.id)`), bind explicitly
+  (`llm.listModels.bind(llm)` or `.call(...)`), or wrap the call in an arrow
+  that closes over the service (`(id) => llm.listModels?.(id)`). Do not
+  extract a method purely to satisfy an optional-member protocol; model the
+  member as an optional method called on the object, as `AgentRegistryLike.get?`
+  does above.
 - **Never `any`.** The plugin audit rejects `: any`, `as any`, `any[]` and
   generic or union uses; see [plugin-audit.md](plugin-audit.md). Use `unknown`
   with a guard or explore a structural interface.
@@ -500,7 +515,9 @@ if (llm && provider) {
   `listModels(provider)` returns `Promise<LlmModelInfo[]>` with `{ provider,
   id, name, description?, inputModalities?, badge? }`. Guard against an empty
   catalog before indexing; `listModels` fails when no adapter owns the
-  provider.
+  provider. Call it on the service object as `llm.listModels(provider.id)`;
+  the class method reads `this.registration`, so a cast to a function type or
+  any other detached copy fails.
 - `stream(options)` takes `GenerateOptions`: `provider`, `model`, `messages`,
   optional `system`, `tools`, `toolHistory`, `temperature`, `maxTokens`,
   `stop`, `signal`, `reasoningEffort`, `sessionId` and `purpose`. Pass
@@ -865,6 +882,45 @@ for (const dispose of disposers) dispose();
   a test can point at `src/` types. `.ts` specifiers are for type-only and
   test-file imports only; runtime imports use the built `../dist/*.js` (see
   [the Node 24 section of build-and-ci.md](build-and-ci.md#node-24-type-stripping-for-tests)).
+- **Make one double receiver-dependent for every host service method you
+  call.** A double whose method is an arrow closure ignores `this`, so it
+  stays green when the plugin detaches the method. For each host service
+  method the plugin invokes, include at least one double whose method calls
+  `this`, as a class or object does:
+
+  ```ts
+  interface ModelInfo {
+    readonly id: string;
+    readonly name: string;
+  }
+
+  /** Class double whose method goes through `this`, like LlmRuntime.listModels. */
+  class LlmDouble {
+    constructor(private readonly models: ReadonlyMap<string, readonly ModelInfo[]>) {}
+
+    private registration(providerId: string): readonly ModelInfo[] {
+      return this.models.get(providerId) ?? [];
+    }
+
+    async listModels(providerId: string): Promise<readonly ModelInfo[]> {
+      return this.registration(providerId);
+    }
+  }
+  ```
+
+  With `llm` backed by `LlmDouble`, a detached call such as
+  `const listModels = llm.listModels as (id: string) => Promise<readonly ModelInfo[]>;`
+  then `await listModels(providerId)` fails in the test with
+  `Cannot read properties of undefined (reading 'registration')`, before the
+  settings panel shows the failure. A double that defines
+  `listModels: async (id) => [...]` as an arrow closure has no `this` and
+  passes for the detached call, which hides the bug.
+- **Booting the real registry and prompt.** When a test needs the real
+  `ToolRegistry`, `SystemPrompt` sections or batch dispatch, use the bare
+  composition in [host-testing.md](host-testing.md): a minimal
+  `sessionProjections` stub, a native root passed to `setRoot`, and batch
+  tool calls. The context double above remains the right tool for `apply`
+  entry logic.
 
 ## Related references
 
@@ -872,6 +928,8 @@ for (const dispose of disposers) dispose();
   peer and dev dependency pins, and lockfile hygiene.
 - [plugin-audit.md](plugin-audit.md): the `no-any` and folder-index rules the
   audit enforces.
+- [references/host-testing.md](host-testing.md): booting a real `ToolRegistry`
+  and `SystemPrompt` in Host integration tests, batch dispatch and cleanup.
 - [live-reload.md](live-reload.md): `ctx.effect` cleanup, `ctx.logger` and
   remount behavior.
 - [settings-pages.md](settings-pages.md): volatile `Config` fields and the

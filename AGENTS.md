@@ -125,6 +125,10 @@ repository root.
   `PluginContext` for `apply(ctx, rawConfig)`, typed `ctx.get` accessor, DSH
   0.3.0-rc.1 host service shapes, boundary casts, ambient declarations for
   untyped dependencies, and typing the context in tests.
+- `skills/dsh-plugin-standards/references/host-testing.md`: bare Cordis
+  composition for Host integration tests, `sessionProjections` stub, native
+  `ToolRegistry` root, `SystemPrompt` and `ToolRuntime` boot, batch tool
+  dispatch, and cleanup.
 - `skills/dsh-plugin-standards/assets/searchable-select.js`: searchable
   single-select component built on the native `Menu`.
 - `skills/dsh-plugin-standards/assets/searchable-multi-select.js`: searchable
