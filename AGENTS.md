@@ -184,6 +184,14 @@ repository root.
   the mechanical subset of JSDoc `@param`/`@returns` types as TypeScript
   annotations during a port, with `--dry-run`, `--check` and
   `--object-type`, and a punch list for the rest.
+- `skills/coding-standards/scripts/config-duplication.mjs`: CLI that scans
+  hand-written JavaScript and TypeScript files for duplicated numeric and
+  string constants across files, including arithmetic forms such as
+  `512 * 1024` and `524288`, with text or JSON output and a warning-only exit
+  code.
+- `skills/coding-standards/scripts/config-duplication/scan.mjs`: pure
+  constant scanner, lexer and numeric expression evaluator grouped by value
+  across source files.
 
 ## Shared tools
 

@@ -92,6 +92,37 @@ One config file per project is the default. A module that has values only
 it uses may have its own `config.json` next to it, read through the same
 kind of typed loader.
 
+### Detecting duplicated constants
+
+Run the duplication scan before moving values into `config.json` or while
+reviewing hand-written modules:
+
+```sh
+node <skill-dir>/scripts/config-duplication.mjs <project-dir>
+node <skill-dir>/scripts/config-duplication.mjs <project-dir> --json
+```
+
+The CLI walks `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs`
+files, skipping dependencies, build output, fixtures, tests, declaration
+files, minified bundles and generated banners. It reports numeric and string
+constants with the same value in two or more different files, including
+arithmetic forms: `512 * 1024` and `524288` are the same value. Each finding
+names the location, the duplicate it matches and a suggested lowerCamelCase
+config key. The pure scanner and expression evaluator live in
+`scripts/config-duplication/scan.mjs`, do not execute project code and never
+double-report the same source span. The same check is surfaced as the
+`config-duplication` audit warning in `dsh-plugin-standards`.
+
+A finding is a warning, not a failure: the command exits `0` when the scan
+completes, even with findings, and the rule does not fail on domain
+constants. Values tied to an algorithm or domain, such as
+`DEGREES_TO_RADIANS = Math.PI / 180`, error messages, text labels and trivial
+values are ignored.
+
+When a finding is real, move the shared limit or default into `config.json`,
+keep a single typed loader, and leave algorithm and domain constants and
+error messages in the code.
+
 ## config.ts and config.js
 
 For configuration the user manages at runtime, use a typed configuration
