@@ -102,6 +102,11 @@ explains a `dirty` or `skipped` result.
 - `config-split` recognizes imports, `require`, `new URL('...config.json')` and
   `readFileSync`/`readFile` calls. A loader that builds the path indirectly is
   not detected.
+- The audit and the compliance suite do not check GitHub branch protection
+  required status checks. After changing a workflow job name or matrix, run
+  `scripts/check-required-checks.mjs <owner>/<repo>` and follow the Protected
+  branches and check-context migration section in
+  [build-and-ci.md](build-and-ci.md).
 
 ## One-command compliance suite
 
@@ -278,5 +283,12 @@ choices.
   error and JSON parsing helpers.
 - `scripts/check-plugin/format.mjs`: text output formatting for check lines,
   findings and summaries.
+- `scripts/check-required-checks.mjs`: read-only CLI, option parsing and usage
+  for the workflow context and branch protection check.
+- `scripts/check-required-checks/workflow.mjs`: workflow YAML job and node
+  matrix parser that derives expected status check contexts.
+- `scripts/check-required-checks/protection.mjs`: required-context fixture
+  parsing, read-only `gh api` GET, context comparison and PATCH command
+  formatting.
 - `scripts/form-schema/load.mjs`: bundle evaluation and locale loading shared
   with [form-schema.md](form-schema.md).
