@@ -324,3 +324,12 @@ choices.
   formatting.
 - `scripts/form-schema/load.mjs`: bundle evaluation and locale loading shared
   with [form-schema.md](form-schema.md).
+- `scripts/scaffold/templates.mjs`: canonical tsconfig, workflow and package
+  constants used by the scaffold.
+- `scripts/scaffold/package.mjs`: pure `package.json` merge and validation
+  helpers shared by the scaffold and audit.
+- `scripts/scaffold/client-test.mjs`: client entry detection and starter
+  client test rendering for the scaffold.
+- `scripts/scaffold/write.mjs`: scaffold write and check implementation.
+- `scripts/migrate/plan.mjs`: migration planning, tracked-file and rewrite
+  helpers for `migrate-layout.mjs`.

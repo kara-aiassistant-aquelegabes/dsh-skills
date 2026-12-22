@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { isDistIgnored, packageUsesPrepare } from '../scaffold/templates.mjs';
+import { isDistIgnored, packageUsesPrepare } from '../scaffold/package.mjs';
 import { walkProjectFiles } from './files.mjs';
 import { lineAt } from './text.mjs';
 

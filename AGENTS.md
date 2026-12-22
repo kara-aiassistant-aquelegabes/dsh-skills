@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 12 references, 5 assets, 18 scripts |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 13 references, 5 assets, 26 scripts |
 | `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 15 scripts |
 
 ### dsh-plugin-standards tools
@@ -63,14 +63,28 @@ repository root.
   client test pair (`test/client-harness.ts` plus `test/client.test.ts`,
   emitted only when absent).
 - `skills/dsh-plugin-standards/scripts/scaffold/templates.mjs`: canonical
-  tsconfig, workflow and `package.json` merge and validation templates used by
-  the scaffold.
+  tsconfig, workflow and `package.json` constants and templates used by the
+  scaffold, re-exporting the package helpers for existing imports.
+- `skills/dsh-plugin-standards/scripts/scaffold/package.mjs`: pure
+  `package.json` merge and validation helpers (`isRecord`, `isDistIgnored`,
+  `packageUsesPrepare`, `packageDeclaresClient`, `resolvePackageId`,
+  `stalePackageEntries`, `mergePackage`, `validatePackage`) shared by the
+  scaffold and audit.
+- `skills/dsh-plugin-standards/scripts/scaffold/client-test.mjs`: client entry
+  primitive, slot registration and inject detection plus starter client test
+  rendering for the scaffold.
+- `skills/dsh-plugin-standards/scripts/scaffold/write.mjs`: scaffold write and
+  check implementation: canonical file set, prepare mode detection, tracked
+  dist warning and `writeScaffold`/`checkScaffold` results.
 - `skills/dsh-plugin-standards/scripts/migrate-layout.mjs`: CLI that moves a
   JavaScript plugin into the TypeScript layout (`lib/` to `src/`,
   `client/src/` to `src/client/entry.ts`, sources and tests to `.ts`, root
   `client.js` removed, test imports repointed to `../dist/`) with `--dry-run`
   or `--write` (git-clean guard, `git mv`, specifier rewrites, a hand-fix
   checklist), then delegates `init-ts-plugin.mjs --write`.
+- `skills/dsh-plugin-standards/scripts/migrate/plan.mjs`: migration planning,
+  tracked-file discovery, specifier and package script rewrites, checklist
+  scan and `buildPlan` helpers for `migrate-layout.mjs`.
 - `skills/dsh-plugin-standards/scripts/check-form-schema.mjs`: CLI that checks
   client form metadata against the Host `Config` schema and the four locale
   dictionaries.
