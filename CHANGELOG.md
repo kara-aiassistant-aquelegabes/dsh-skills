@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.13.0 - 2026-12-23
+
+### Added
+
+- `dsh-plugin-standards/references/mobile-and-narrow-panels.md` defines the
+  mobile and narrow-panel standard for `SegmentedTabs` and plugin pages with
+  six required behaviors: narrow-width layout with a 640px container
+  breakpoint and a wrapped two or three column grid or horizontal scroll
+  alternative, no label overlap through min-width and wrapping rules, 44px
+  touch targets, a selected-state background and border with the indicator
+  hidden, 12px page padding, and the same rules for settings pages and local
+  subnavs. Manual review acceptance criteria at 360 CSS px are included.
+- Native versus plugin-local ownership is documented: DSH 0.3.0-rc.1
+  `SegmentedTabs` ships no narrow mode, so a plugin-local scoped CSS wrapper
+  is required until upstream provides one. `AGENTS.md` and `README.md` index
+  the new reference.
+
 ## 0.12.0 - 2026-12-22
 
 ### Added
