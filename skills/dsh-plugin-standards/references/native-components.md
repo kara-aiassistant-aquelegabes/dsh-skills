@@ -37,6 +37,11 @@ localized copy through props.
 | `DisclosureRow` | Controlled disclosure header with icon, title, and optional accessory | Expandable details inside settings or logs |
 | `SettingsFormModel`, `settingsTextField`, `settingsNumberField` | Helpers and staged-edit model behind a settings form | State model for `SettingsForm` |
 
+DSH `0.3.0-rc.1` `SegmentedTabs` has no narrow-width mode: it renders one
+equal-width row with 34px (`md`) or 30px (`sm`) tabs, and labels overlap in a
+narrow panel. Keep the native component and apply the plugin-local CSS in
+[mobile-and-narrow-panels.md](mobile-and-narrow-panels.md).
+
 ## Icon exports
 
 Panel action standards use these icons from the same primitives package. The

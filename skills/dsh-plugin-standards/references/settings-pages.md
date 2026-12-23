@@ -151,6 +151,10 @@ Pass strings from the plugin's locale dictionary, never a literal.
   hardcode a light or dark color.
 - Group related settings in sections with a heading. Keep one settings page
   scannable on a narrow screen as well as on a wide one.
+- At narrow widths the settings page and its tab strips follow
+  [mobile-and-narrow-panels.md](mobile-and-narrow-panels.md): 12px horizontal
+  padding, 3 or 4 tabs in two columns and 5 or more in three (2 stay one row),
+  44px touch targets and a visible selected state with the indicator hidden.
 - Use native `Button`, `Tooltip`, and `Modal` instead of local duplicates. See
   [native-components.md](native-components.md).
 
