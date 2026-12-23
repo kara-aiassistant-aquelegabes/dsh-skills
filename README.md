@@ -8,7 +8,7 @@ references, helpers, and copyable components an agent needs to apply it.
 
 | Skill | Problem it solves |
 |---|---|
-| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI and Host halves drift: TypeScript plugins without a canonical client or Host-only scaffold, committed build output and tag installs that fail without `prepare` allowlists, existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, sidebar pages without a way back to settings, client bundles that drift from source, form metadata that disagrees with the Host Config schema, partial Config entries whose absent arrays get materialized, host services re-invented or `any`-typed instead of reading the narrow context, detached host method casts that lose their receiver, and plugin upgrades that leave no mounted generation. This skill sets the compliance, visibility, settings, component, panel action, sidebar, localization and host-service typing rules, lists the native components to reuse, supplies the missing components, and ships client bundling, client test harness, Host integration testing, client and Host-only TypeScript plugin scaffold, layout migration, form parity, plugin audit warnings, protected-branch check migration, build/CI, host-service typing and live-reload helpers. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
+| [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI and Host halves drift: TypeScript plugins without a canonical client or Host-only scaffold, committed build output and tag installs that fail without `prepare` allowlists, existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, tab rows that overlap in narrow side panels or on mobile, sidebar pages without a way back to settings, client bundles that drift from source, form metadata that disagrees with the Host Config schema, partial Config entries whose absent arrays get materialized, host services re-invented or `any`-typed instead of reading the narrow context, detached host method casts that lose their receiver, and plugin upgrades that leave no mounted generation. This skill sets the compliance, visibility, settings, component, panel action, sidebar, localization, mobile and narrow-panel layout and host-service typing rules, lists the native components to reuse, supplies the missing components, and ships client bundling, client test harness, Host integration testing, client and Host-only TypeScript plugin scaffold, layout migration, form parity, plugin audit warnings, protected-branch check migration, build/CI, host-service typing and live-reload helpers. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
 | [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, Python code has no PEP 8 baseline or audit, immutable configuration and user-managed settings are mixed together, duplicated limits hide in several modules, growing folders have no function or folder-index navigation, and tests depend on host binaries. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, Python and PEP 8, the `config.json` versus `config.ts`/`config.js` split, constant-duplication detection, `AGENTS.md` function and folder indexes with a generator script, hermetic test fixtures, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
 
 ## Installing
@@ -104,12 +104,16 @@ prepare mode, lockfile local-link detection and the detached-method-cast and
 config-duplication warnings. The plugin test harness starts at
 `assets/client-test-harness.ts`, copied into the plugin's `test/` folder. The
 Host integration test reference is
-`skills/dsh-plugin-standards/references/host-testing.md`, and
+`skills/dsh-plugin-standards/references/host-testing.md`,
 `references/build-and-ci.md` documents the build, prepare and dsh-web package
-patterns. The
-helpers resolve `esbuild`, `typescript` or `agents-index.mjs` from the target
-project, the current directory or a `dsh-skills` clone, and the clone's
-`npm install` provides the pinned dev dependencies.
+patterns, and `references/mobile-and-narrow-panels.md` defines the narrow-panel
+and mobile layout for `SegmentedTabs` and plugin pages: the 640px container
+breakpoint, a wrapped grid of two or three columns, 44px touch targets,
+selected-state background and border with the indicator hidden, 12px page
+padding, and the manual review acceptance criteria at 360 CSS px. The helpers
+resolve `esbuild`, `typescript` or `agents-index.mjs` from the target project,
+the current directory or a `dsh-skills` clone, and the clone's `npm install`
+provides the pinned dev dependencies.
 
 ## Reporting a problem with a skill
 

@@ -62,3 +62,11 @@ icon-only actions, the refresh and settings pair, and the header layout
 according to [panel-actions.md](panel-actions.md). The gear stays the last
 control in the action group. Its accessible name must never be empty, and the
 tooltip uses the same localized label.
+
+## Narrow panels
+
+A global page can render in a 360 CSS px side panel or on a phone. Give the
+page root a named size container, reduce horizontal page padding to 12px at
+narrow width, and wrap page-level and local `SegmentedTabs` strips as
+described in [mobile-and-narrow-panels.md](mobile-and-narrow-panels.md). The
+native `SegmentedTabs` has no narrow mode, so the plugin-local CSS is required.

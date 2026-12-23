@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-standards
-description: Use when creating or changing a DeepSeek Harness plugin's browser UI (settings pages, tabs, selects, switches, logs, sidebar panels, panel header actions, visibility controls, localized copy) or its Host half (narrow Cordis context, typed ctx.get accessors, host service shapes, boundary casts, ambient declarations). Also use when reviewing or auditing plugin code against the Kara standards and deciding whether other panels need visibility controls.
+description: Use when creating or changing a DeepSeek Harness plugin's browser UI (settings pages, tabs, mobile and narrow-panel layout, selects, switches, logs, sidebar panels, panel header actions, visibility controls, localized copy) or its Host half (narrow Cordis context, typed ctx.get accessors, host service shapes, boundary casts, ambient declarations). Also use when reviewing or auditing plugin code against the Kara standards and deciding whether other panels need visibility controls.
 ---
 
 # DSH plugin standards
@@ -56,6 +56,13 @@ say in the summary that the baseline skill was not installed.
   file this task reads or changes.
 - A plugin with a configuration page and two or more option categories uses
   tabs, one tab per category, built with the native `SegmentedTabs`.
+- A plugin page and its native `SegmentedTabs` strips fit a 360 CSS px narrow
+  panel: page horizontal padding is 12px, a 2-tab strip stays one row, 3 or 4
+  tabs wrap into 2 columns and 5 or more into 3 columns, every tab is at least
+  44px tall on narrow and coarse-pointer screens, and the selected tab gets a
+  visible background and border when the sliding indicator is hidden. Keep the
+  native component and scope the CSS to the plugin page as described in
+  [references/mobile-and-narrow-panels.md](references/mobile-and-narrow-panels.md).
 - Independent boolean switches and master enables for the plugin or channel
   form their own Options category. A settings page that also has non-switch
   settings uses tabs, with those switches in one dedicated tab, split into
@@ -164,6 +171,7 @@ say in the summary that the baseline skill was not installed.
 |---|---|
 | [references/settings-pages.md](references/settings-pages.md) | Designing or changing a plugin settings page, its registration, categories, or fields |
 | [references/components.md](references/components.md) | Implementing selects, switches, tabs, logs, or the settings shortcut |
+| [references/mobile-and-narrow-panels.md](references/mobile-and-narrow-panels.md) | Making a plugin page, tab strip, settings page or local subnav fit a narrow or mobile panel |
 | [references/native-components.md](references/native-components.md) | Before writing any control: which native atoms matter for these standards and where to find every native component |
 | [references/sidebar.md](references/sidebar.md) | Adding or changing a plugin page in the global sidebar |
 | [references/panel-actions.md](references/panel-actions.md) | Building or changing icon actions in a panel header: refresh, the settings pair, and hide and show controls |

@@ -87,6 +87,10 @@ explains a `dirty` or `skipped` result.
   edge case can be misclassified.
 - No browser render, visual check, typecheck or runtime behavior is validated.
   Use the client tests and the form parity check for runtime behavior.
+- Mobile layout and tab wrapping are not checked mechanically: no rule renders
+  a page at 360 CSS px, counts wrapped tab columns or measures touch targets.
+  Verify them against the manual acceptance criteria in
+  [mobile-and-narrow-panels.md](mobile-and-narrow-panels.md).
 - `client-controls` native atom checks run only when a built client bundle
   provides `FIELDS`/`TABS` metadata. Without a bundle they become a warning.
 - `agents-index` needs the TypeScript compiler API resolvable from the plugin,

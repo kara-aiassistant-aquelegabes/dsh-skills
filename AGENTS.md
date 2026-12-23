@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 13 references, 5 assets, 26 scripts |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, mobile and narrow-panel tab layout, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 14 references, 5 assets, 26 scripts |
 | `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 17 scripts |
 
 ### dsh-plugin-standards tools
@@ -53,6 +53,12 @@ repository root.
 - `skills/dsh-plugin-standards/references/plugin-audit.md`: one-pass compliance
   audit, the one-command compliance suite, their rules and source skills, JSON
   output and limits.
+- `skills/dsh-plugin-standards/references/mobile-and-narrow-panels.md`:
+  narrow-panel and mobile layout for `SegmentedTabs` and plugin pages: the
+  640px container breakpoint, a wrapped grid of two or three columns, 44px
+  touch targets, selected-state background and border with the indicator
+  hidden, 12px page padding, native versus plugin-local ownership, and the
+  manual review acceptance criteria at 360 CSS px.
 - `skills/dsh-plugin-standards/scripts/build-client.mjs`: bundles a client
   entry with esbuild, wraps it in the module loader registration, verifies
   externals, compares bytes with `--check` and renders or writes a vendored
