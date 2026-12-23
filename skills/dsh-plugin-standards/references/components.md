@@ -52,6 +52,11 @@ h(SegmentedTabs, {
 Render the selected panel in an element with
 `role="tabpanel"`, the matching `id`, and `aria-labelledby`.
 
+At narrow widths, including a 360 CSS px side panel, the native row keeps the
+desktop height and labels overlap. Do not fork or replace `SegmentedTabs`;
+wrap the strip in an element with a data attribute and apply the plugin-local
+scoped CSS from [mobile-and-narrow-panels.md](mobile-and-narrow-panels.md).
+
 ### Menu
 
 `Menu` is the anchored dropdown used by the searchable select. It already
