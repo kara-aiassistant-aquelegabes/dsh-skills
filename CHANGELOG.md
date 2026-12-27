@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.14.1 - 2026-12-27
+
+### Fixed
+
+- `dsh-self-update` now documents the optional `(from <previous>)` suffix of
+  `record-run.mjs` and that `--from` defaults to the previous `lastRuntime`.
+- The scan reference records that `audit.mjs` always writes a report through
+  `--out`, and corrects the schedule storage note: the tasks in this container
+  are rrule-only records with no `target`, `workspaceId`, or `sessionId` field.
+- Added the warning that `/app/.dsh-web.log` carries the single-use launch
+  token, which must never be pasted or echoed, and gave the full paths to the
+  plugin-governance `layout.mjs` and `sync.mjs` checks.
+- Clarified that a `compatibility.json` exemption must name the installed or
+  pinned plugin version and the exact runtime version.
+
 ## 0.14.0 - 2026-12-27
 
 ### Added
