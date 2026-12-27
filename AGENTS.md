@@ -26,6 +26,7 @@ repository root.
 |---|---|---|---|
 | `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, mobile and narrow-panel tab layout, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 14 references, 5 assets, 26 scripts |
 | `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 17 scripts |
+| `dsh-self-update` | `skills/dsh-self-update/SKILL.md` | DSH has just been upgraded, restarted, or recreated and presets, sessions, plugins, models, compaction, schedules, or workspaces behave incorrectly; broken agent presets after restart, missing child plugin resolution, post-upgrade scan failures, session v3→v4 migration issues, workspace storage schema errors, incompatible third-party plugins that loaded but do not work | 1 reference, 1 script |
 
 ### dsh-plugin-standards tools
 
@@ -238,6 +239,21 @@ repository root.
   constant scanner, lexer and numeric expression evaluator grouped by value
   across source files.
 
+### dsh-self-update tools
+
+- `skills/dsh-self-update/references/post-upgrade-scan.md`: detailed command
+  checklist for every scan step (verify, probe presets/sessions, audit, plugin
+  inventory, boot log, child resolution, headless profile, models, compaction,
+  schedule/workspace storage) with expected outputs and triage tables built
+  from the 0.3 and 0.4 incidents (nested cordis:group child rows, workflow/Ralph
+  removal, timer service migration, session v3→v4 migration, workspace/storage
+  v3 schema changes, pi-ai catalog changes, compatibility.json exact exemptions,
+  rehydrate/CA verification, verify.mjs blind spot).
+- `skills/dsh-self-update/scripts/record-run.mjs`: deterministic CLI that
+  atomically increments a run counter, appends to an NDJSON ledger, supports
+  `--runtime`, `--from`, `--state-dir`, `--json`, `--help`, with symlink-aware
+  isMain guard using realpathSync and corrupt-ledger refusal.
+
 ## Shared tools
 
 - `scripts/check-skills.mjs`: validates frontmatter, skill structure, required
@@ -299,6 +315,9 @@ repository root.
 - `test/scaffold-no-dist.test.mjs`: offline tests for prepare-mode scaffold,
   `.gitignore`, workflow variants, `engines.dsh`, tracked dist warnings and
   migrate passthrough.
+- `test/self-update-run.test.mjs`: offline tests for the run counter CLI: first
+  run returns `#1`, second chains `fromRuntime`, NDJSON lines, `--json` shape,
+  `--help` usage, corrupt ledger refusal without overwrite, atomic write validity.
 - `test/symlink-entrypoint.test.mjs`: offline tests that helper CLIs run
   through symlinked script and directory paths.
 - `npm test`: runs the validator and the tests.
