@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.2 - 2026-12-27
+
+### Fixed
+
+- Documented that a restart from the plugin market writes the active boot log to
+  `/tmp/dsh-market-restart-*.out.log` and leaves `/app/.dsh-web.log` stale with an
+  invalid launch token. `verify.mjs` and `probe.mjs` select the newest active log
+  (`DSH_WEB_LOG` / `DSH_PROBE_LOG` override).
+- Added the stale boot-log row to the failure catalog.
+
 ## 0.14.1 - 2026-12-27
 
 ### Fixed
