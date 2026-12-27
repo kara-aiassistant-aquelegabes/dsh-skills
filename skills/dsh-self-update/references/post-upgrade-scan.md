@@ -78,6 +78,8 @@ grep -nE 'skipping profile bundle|did not activate|pending \(|failed|never start
 
 Look for `dsh: skipping profile bundle`, `dsh: warning: ... did not activate`, following `id (module): pending|failed|never started` lines, and lines such as `pending (waiting for service: timer)`. Use `plugin_manager` with `list_bundles` and `list_plugins` to confirm loaded versions and fiber state. A pending row whose plugin injects the old service key is not fixed by a reload; fix the code, release, pin, install, and restart. The raw log also contains the single-use launch token on its `dsh web` line: never paste or echo that line or the token.
 
+A restart from the plugin market starts a new `dsh web` process and writes its stdout/stderr to `/tmp/dsh-market-restart-<timestamp>.out.log` and `.err.log` (plus `.recovery.json`); `/app/.dsh-web.log` stays stale with the old boot lines and its launch token is invalid. `verify.mjs` and `probe.mjs` pick the newest active log among `/app/.dsh-web.log` and `/tmp/dsh-market-restart-*.out.log` (override with `DSH_WEB_LOG` or `DSH_PROBE_LOG`); verify names the selected log in the denial check detail. Read the token from the active log if the GUI has not consumed it, or rely on the existing GUI cookie.
+
 ### Nested child resolution and sessions
 
 `verify.mjs` now walks nested `cordis:group` config arrays and preset plugin lists, and reads the highest-versioned session log header per directory to compare `agentPreset` against declared presets. If a future failure escapes it, reproduce with an equivalent dump-config walk before editing the profile. Sessions without `agentPreset` (for example headless one-shots) are allowed; unknown preset ids are not.
@@ -101,6 +103,7 @@ Look for `dsh: skipping profile bundle`, `dsh: warning: ... did not activate`, f
 | Model picker loses entries | Built-in pi-ai catalog removed IDs or lowered caps | Guide `pi-ai-1-11-model-catalog`; profile `modelOverrides` | Replace removed IDs or configure a custom route with proven protocol |
 | `git`/`ssh`/`ps` absent, CA empty, `gh` TLS error | Rehydrate not run after a recreate | `git --version`, `ls /etc/ssl/certs \| wc -l` | `apt-get update`, then `/root/.local/rehydrate.sh`; verify `gh` via vault |
 | `verify.mjs` all green while children are dead | Walker only checked top-level plugin lists | Read `verify.mjs` walker | Make it recursive over group configs, boot activation lines, and session headers; rerun |
+| Boot log looks stale after a plugin-market restart | Market restart spawns a new `dsh web` and logs to `/tmp/dsh-market-restart-*.out.log`; `/app/.dsh-web.log` is untouched | Verify's denial check names the selected log; inspect `/tmp` files | Verify/probe pick the newest active log; use the token from the new `.out.log` or the GUI cookie |
 
 ## 5. Parallel work split
 

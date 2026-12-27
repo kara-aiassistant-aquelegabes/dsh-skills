@@ -25,7 +25,7 @@ The script atomically increments the integer `run` in `${DSH_HOME:-/root/.dsh}/s
 - `/root/.dsh/upgrade/progress.md`: earlier upgrades and parked items.
 - The installed upgrade guides at `/usr/local/lib/node_modules/@deepseek-ai/dsh/docs/upgrade-guide/README.md`; read every guide from the exact previous version up to the target, not only the newest section.
 - The detailed scan checklist and 0.3/0.4 failure catalog in [references/post-upgrade-scan.md](references/post-upgrade-scan.md).
-- `/app/.dsh-web.log`: its `dsh web` line carries a single-use launch token (`?token=...`). Never print, paste, or commit that token; redact it in commands and reports.
+- `/app/.dsh-web.log`, or `/tmp/dsh-market-restart-*.out.log` when the restart came from the plugin market: the `dsh web` line carries a single-use launch token (`?token=...`). Never print, paste, or commit that token; redact it in commands and reports. `verify.mjs` and `probe.mjs` select the newest active log; the stale file's token no longer works.
 
 ## Phases
 
