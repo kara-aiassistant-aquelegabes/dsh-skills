@@ -10,6 +10,7 @@ body:
       options:
         - dsh-plugin-standards
         - coding-standards
+        - dsh-self-update
     validations:
       required: true
   - type: textarea
