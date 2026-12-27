@@ -10,7 +10,7 @@ Run the counter before any other check:
 node /root/.dsh/skills/dsh-self-update/scripts/record-run.mjs --runtime <target-version>
 ```
 
-Expected output: `self-update run #N (runtime <version>)` with `N >= 1` and exit code 0. The state directory is chosen in this order: `--state-dir`, `DSH_SELF_UPDATE_STATE_DIR`, `$DSH_HOME/self-update`, `/root/.dsh/self-update`.
+Expected output: `self-update run #N (runtime <version>)` with `N >= 1` and exit code 0; when a previous run exists it is followed by ` (from <previous-runtime>)`. `--from` overrides the previous runtime; without it the previous `lastRuntime` is used. The state directory is chosen in this order: `--state-dir`, `DSH_SELF_UPDATE_STATE_DIR`, `$DSH_HOME/self-update`, `/root/.dsh/self-update`.
 
 - `usage.json` holds `{"version":1,"run":N,"lastRunAt":"<iso>","lastRuntime":"<version>","lastFromRuntime":"<version>|null"}`.
 - `runs.ndjson` gets one appended line `{"run":N,"at":"<iso>","runtime":"<version>","fromRuntime":"<version>|null"}`.
@@ -68,15 +68,15 @@ Expected: a total and a `formatStatus` count. At the 0.4 upgrade the baseline wa
 node /app/data/dsh-upgrade/audit.mjs --target <target-version> --out /root/.dsh/upgrade/compatibility-<target-version>.md
 ```
 
-Expected: every bundle classified; only bundles with an unmet `engines.dsh` (or DSH peer range) and unresolved `@deepseek-ai/*` imports are flagged. An exact-version exemption in `compatibility.json` is risk acceptance, not a fix, and must name the exact plugin version and runtime version. Remove entries for versions that are no longer installed.
+Expected: every bundle classified; only bundles with an unmet `engines.dsh` (or DSH peer range) and unresolved `@deepseek-ai/*` imports are flagged. `audit.mjs` always writes its report to `--out` (default `/root/.dsh/upgrade/compatibility.md`); there is no stdout-only mode. For a strictly read-only check, replicate the bundle loop with `evaluatePluginCompatibility` in memory or write the report to a temporary path. An exact-version exemption in `compatibility.json` is risk acceptance, not a fix, and must name the exact plugin version and runtime version of what is actually installed or pinned; an exemption for a different version matches nothing. Remove entries for versions that are no longer installed.
 
 ### plugin_manager and boot log
 
 ```sh
-sed -n '1,160p' /app/.dsh-web.log
+grep -nE 'skipping profile bundle|did not activate|pending \(|failed|never started|Error' /app/.dsh-web.log
 ```
 
-Look for `dsh: skipping profile bundle`, `dsh: warning: ... did not activate`, following `id (module): pending|failed|never started` lines, and lines such as `pending (waiting for service: timer)`. Use `plugin_manager` with `list_bundles` and `list_plugins` to confirm loaded versions and fiber state. A pending row whose plugin injects the old service key is not fixed by a reload; fix the code, release, pin, install, and restart.
+Look for `dsh: skipping profile bundle`, `dsh: warning: ... did not activate`, following `id (module): pending|failed|never started` lines, and lines such as `pending (waiting for service: timer)`. Use `plugin_manager` with `list_bundles` and `list_plugins` to confirm loaded versions and fiber state. A pending row whose plugin injects the old service key is not fixed by a reload; fix the code, release, pin, install, and restart. The raw log also contains the single-use launch token on its `dsh web` line: never paste or echo that line or the token.
 
 ### Nested child resolution and sessions
 
@@ -87,7 +87,7 @@ Look for `dsh: skipping profile bundle`, `dsh: warning: ... did not activate`, f
 - `dsh --profile headless --dump-config >/dev/null` must exit 0. The headless profile has no custom presets and is used by benchmark/test harnesses.
 - Check `llm-pi-ai` providers in both profiles against the pi-ai catalog guide for that release. Custom routes with their own `api`, `baseURL`, and `models` (for example `command-code-goat`) do not use removed built-in catalog entries; do not rename them blindly. Check `agent-default-model` and `modelOverrides`.
 - Inspect every `@deepseek-ai/dsh-compaction-basic` row against the guide. `compactionRetries` is rejected; `retainTail` defaults to quoting recent dialogue; the pressure trigger no longer deducts the output cap. An explicit `thresholdRatio` such as `0.65` stays valid if the configured model windows satisfy the `minSummaryTokens` rule.
-- Read the `unit.version` of `/root/.dsh/storages/workspace.json` and `schedule.json`. At 0.4 both are version 3; an earlier runtime refuses the rewritten file, so do not plan a downgrade without the pre-migration copies. Confirm scheduled task targets use `workspaceId` (new sessions) or `sessionId` (existing session), not deleted workspaces.
+- Read the `unit.version` of `/root/.dsh/storages/workspace.json` and `schedule.json`. At 0.4 both are version 3; an earlier runtime refuses the rewritten file, so do not plan a downgrade without the pre-migration copies. Inspect task records as they actually are: in this container the three tasks are rrule-only (`id`, `kind`, `title`, `prompt`, `rrule`, `scheduledAt`) with no `target`, `workspaceId`, or `sessionId` field, which is healthy. When a task or webhook creates a new session, its create target must name a `workspaceId`, not a directory `cwd`; do not add fields absent from the stored records.
 
 ## 4. Failure catalog from 0.3 and 0.4
 
@@ -97,7 +97,7 @@ Look for `dsh: skipping profile bundle`, `dsh: warning: ... did not activate`, f
 | `dsh: skipping profile bundle` | Bundle `engines.dsh` rejects the running runtime | Boot log, `evaluatePluginCompatibility` | Upgrade to a release that accepts the runtime; else park or grant an exact-version exemption and smoke test |
 | `entry did not activate` / `pending (waiting for service: ...)` | Plugin injects a renamed service; in 0.4 `timer` became `std:timer` | Boot log, plugin source `inject`, guide `cordis-std-timer` | Change `inject` (and `ctx.timer` reads) to `std:timer`; test; release; pin; restart |
 | Old sessions listed as `migration-required` | Historical v3 logs not yet opened | `probe.mjs sessions`; header version | Expected; open one to migrate; never edit logs |
-| Tasks lost their workspace | Storage v3 uses `workspaceId`, not `cwd` | `schedule.json` `unit.version` and task `target` | Reassign through DSH schedule tools if a task points at a deleted workspace |
+| A new-session task lost its workspace | Storage v3 uses `workspaceId`, not `cwd` | `schedule.json` `unit.version`; the create target when present | Reassign through DSH schedule tools if a task names a deleted workspace; rrule-only tasks have no target field |
 | Model picker loses entries | Built-in pi-ai catalog removed IDs or lowered caps | Guide `pi-ai-1-11-model-catalog`; profile `modelOverrides` | Replace removed IDs or configure a custom route with proven protocol |
 | `git`/`ssh`/`ps` absent, CA empty, `gh` TLS error | Rehydrate not run after a recreate | `git --version`, `ls /etc/ssl/certs \| wc -l` | `apt-get update`, then `/root/.local/rehydrate.sh`; verify `gh` via vault |
 | `verify.mjs` all green while children are dead | Walker only checked top-level plugin lists | Read `verify.mjs` walker | Make it recursive over group configs, boot activation lines, and session headers; rerun |
