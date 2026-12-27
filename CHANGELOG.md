@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.0 - 2026-12-27
+
+### Added
+
+- `dsh-self-update`: post-upgrade diagnostic skill for DSH after upgrade,
+  restart, or recreate. Covers presets, sessions, plugins, models, compaction,
+  schedules, workspace storage, and third-party compatibility issues. Includes
+  an auto-incrementing run counter (`scripts/record-run.mjs`), detailed scan
+  checklist (`references/post-upgrade-scan.md`) with triage tables built from
+  the 0.3 and 0.4 incidents (nested cordis:group child rows, workflow/Ralph
+  removal, timer service migration to `std:timer`, session v3→v4 migration,
+  workspace/storage v3 schema changes, pi-ai catalog model removals,
+  compatibility.json exact exemptions, rehydrate/CA verification, verify.mjs
+  blind spot). The skill loads `dsh-upgrade-plugin` and `dsh-doc` by catalog
+  name, uses Agent Teams for parallelized fix phases with disjoint write scopes,
+  and ends with a `## When this skill fails` section covering every known
+  failure mode and remediation.
+
 ## 0.13.0 - 2026-12-23
 
 ### Added

@@ -10,6 +10,7 @@ references, helpers, and copyable components an agent needs to apply it.
 |---|---|
 | [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI and Host halves drift: TypeScript plugins without a canonical client or Host-only scaffold, committed build output and tag installs that fail without `prepare` allowlists, existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, tab rows that overlap in narrow side panels or on mobile, sidebar pages without a way back to settings, client bundles that drift from source, form metadata that disagrees with the Host Config schema, partial Config entries whose absent arrays get materialized, host services re-invented or `any`-typed instead of reading the narrow context, detached host method casts that lose their receiver, and plugin upgrades that leave no mounted generation. This skill sets the compliance, visibility, settings, component, panel action, sidebar, localization, mobile and narrow-panel layout and host-service typing rules, lists the native components to reuse, supplies the missing components, and ships client bundling, client test harness, Host integration testing, client and Host-only TypeScript plugin scaffold, layout migration, form parity, plugin audit warnings, protected-branch check migration, build/CI, host-service typing and live-reload helpers. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
 | [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, Python code has no PEP 8 baseline or audit, immutable configuration and user-managed settings are mixed together, duplicated limits hide in several modules, growing folders have no function or folder-index navigation, and tests depend on host binaries. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, Python and PEP 8, the `config.json` versus `config.ts`/`config.js` split, constant-duplication detection, `AGENTS.md` function and folder indexes with a generator script, hermetic test fixtures, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
+| [`dsh-self-update`](skills/dsh-self-update/SKILL.md) | Post-upgrade diagnostics after DSH upgrade, restart, or recreate: broken presets, dead child plugins, session v3→v4 migration failures, workspace/schedule storage errors, incompatible third-party plugins, missing rehydrate bits, stale compatibility exemptions, and model catalog gaps. Keeps an atomic run counter, runs the automated scan (verify, probe, audit), parallelizes fixes via Agent Teams, and verifies the result. Triages the 0.3 and 0.4 incident lessons. |
 
 ## Installing
 
@@ -22,13 +23,15 @@ customSkillDirs:
   - /path/to/dsh-skills/skills
 ```
 
-The two skills work together: `dsh-plugin-standards` loads
+The plugin skills work together: `dsh-plugin-standards` loads
 `coding-standards` before reading or changing plugin code, so install both.
+`dsh-self-update` is standalone and can be installed on its own.
 Alternatively, link or copy the skill directories into your DSH home:
 
 ```sh
 ln -s /path/to/dsh-skills/skills/dsh-plugin-standards ~/.dsh/skills/dsh-plugin-standards
 ln -s /path/to/dsh-skills/skills/coding-standards ~/.dsh/skills/coding-standards
+ln -s /path/to/dsh-skills/skills/dsh-self-update ~/.dsh/skills/dsh-self-update
 ```
 
 Do not point a skill root at the repository root. The root carries `README.md`,
@@ -40,6 +43,14 @@ directories for `SKILL.md`.
 The skill catalog shows each skill by its `description`. Load the skill that
 matches the task. References under `references/` are loaded on demand, and the
 copyable components are under `assets/`.
+
+`dsh-self-update` ships an auto-incrementing run counter at
+`skills/dsh-self-update/scripts/record-run.mjs`. It atomically increments
+a per-invocation counter, appends to an NDJSON ledger, supports `--runtime`,
+`--from`, `--state-dir`, `--json`, and `--help`, with a symlink-aware guard
+using `realpathSync` and corrupt-ledger refusal. The reference is
+`references/post-upgrade-scan.md` with detailed command checklists and triage
+tables from the 0.3 and 0.4 incidents.
 
 `dsh-plugin-standards` loads `coding-standards` itself. If the baseline skill
 is not installed, it continues with the UI rules and says so.

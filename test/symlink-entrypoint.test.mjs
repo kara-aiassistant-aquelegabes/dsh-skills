@@ -79,6 +79,7 @@ test('every helper CLI answers --help through a symlinked skills tree', () => {
     'coding-standards/scripts/agents-index.mjs',
     'coding-standards/scripts/audit-python.mjs',
     'coding-standards/scripts/jsdoc-to-ts.mjs',
+    'dsh-self-update/scripts/record-run.mjs',
   ];
   for (const relative of scripts) {
     const result = run(path.join(link, relative), ['--help'], root);
