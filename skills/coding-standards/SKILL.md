@@ -1,6 +1,6 @@
 ---
 name: coding-standards
-description: Use when starting a new project or module, writing, reviewing, or refactoring code, or enforcing naming, readability, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions.
+description: Use when starting a new project or module, writing, reviewing, or refactoring code, or enforcing naming, readability, immutability, error handling, file size, TypeScript, Python and PEP 8, Rust with the rust-skills companion, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions.
 ---
 
 # Coding standards
@@ -13,6 +13,15 @@ this skill is the shared floor.
 For a DSH plugin's browser UI, use `dsh-plugin-standards` alongside this
 skill; its UI rules sit on top of this floor.
 
+For Rust code, use `rust-skills` alongside this skill. `rust-skills` owns the
+Rust language rules: ownership and borrowing, errors, memory, unsafe, async,
+API and trait design, serde, macros, performance, linting, documentation and
+tests. This skill remains the shared floor for file length, review and the
+per-folder `AGENTS.md` index; its TypeScript, Python and `config.json`
+sections do not apply to a Rust project, which follows its Cargo
+configuration. If `rust-skills` is not installed, continue with this skill
+and say so in the summary.
+
 Paths below are relative to this skill's directory.
 
 ## Rules at a glance
@@ -24,6 +33,7 @@ Paths below are relative to this skill's directory.
   them.
 - Prefer TypeScript. Never use `any`.
 - In Python, follow PEP 8 defaults, annotate public APIs, never use `Any`, and document public modules, classes and functions with docstrings.
+- In Rust, follow `rust-skills` for language rules; this skill still covers file length, review and the `AGENTS.md` index.
 - Keep hand-written source and test files at or below 400 lines, with 200 to
   350 as the target.
 - Keep immutable, non-user-managed configuration in `config.json`; declare
@@ -177,16 +187,18 @@ node <skill-directory>/scripts/agents-index.mjs <folder> --write
 node <skill-directory>/scripts/agents-index.mjs <folder> --check
 ```
 
-The script scans JavaScript, TypeScript and Python files, preserves manual
-notes, and keeps descriptions already in the table. A Python description
-comes from the function docstring, then a leading `#` comment. When it reports
-a missing description, add a leading summary comment or edit the description
-in `AGENTS.md` and run it again. With `--write`, `--fill-from-comments`
-harvests that first draft for JavaScript and TypeScript functions from
-`@returns` text or a detached comment above the declaration, inserts it as a
-one-line summary in the source, and lists what it cannot derive; it is a
-usage error with `--check`, and Python files are not rewritten. Format, flags
-and limitations: [references/agents-index.md](references/agents-index.md).
+The script scans JavaScript, TypeScript, Python and Rust files, preserves
+manual notes, and keeps descriptions already in the table. A Python
+description comes from the function docstring, then a leading `#` comment. A
+Rust description comes from a `///` or `/** */` doc comment, then a leading
+`//` comment. When it reports a missing description, add a leading summary
+comment or edit the description in `AGENTS.md` and run it again. With
+`--write`, `--fill-from-comments` harvests that first draft for JavaScript
+and TypeScript functions from `@returns` text or a detached comment above
+the declaration, inserts it as a one-line summary in the source, and lists
+what it cannot derive; it is a usage error with `--check`, and Python and
+Rust files are not rewritten. Format, flags and limitations:
+[references/agents-index.md](references/agents-index.md).
 In recursive mode, `--write` also maintains a `folder-indexes` managed block
 in the root `AGENTS.md` and in existing ancestor `AGENTS.md` files, listing
 the generated folder indexes with repository-root-relative link text.

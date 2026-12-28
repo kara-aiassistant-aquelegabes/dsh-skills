@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseSource } from './agents-index/parse.mjs'
+import { parseRustSource } from './agents-index/rust.mjs'
 import { loadTypeScript } from './agents-index/typescript.mjs'
 import { checkFolderIndexes, resolveRoot, writeFolderIndexes } from './agents-index/folder-links.mjs'
 import {
@@ -26,7 +27,7 @@ Options:
                With --write only: insert a one-line /** ... */ summary
                harvested from @returns text or a detached comment above
                each function missing a description. JavaScript and
-               TypeScript only; Python files are not rewritten.
+               TypeScript only; Python and Rust files are not rewritten.
   --recursive  Process subfolders that qualify or already have an index,
                and maintain or check folder-index links in AGENTS.md files
   --typescript <path>
@@ -42,7 +43,9 @@ Environment:
 Without an explicit path, typescript is resolved from the target folders, the
 current directory, this skill checkout, then sibling dsh-skills clones found
 under the target or current-directory ancestors. Python files use PYTHON,
-python3 or python (3.10 or newer); Python-only folders do not need TypeScript.
+python3 or python (3.10 or newer). Rust files use the bundled dependency-free
+parser and need neither TypeScript nor Python. Python-only and Rust-only
+folders do not need TypeScript.
 
 Exit codes: 0 success, 1 drift/parse/missing description/missing folder-index
 link, 2 usage or environment error.`
@@ -204,8 +207,12 @@ function processFolder(folder, explicit, options, getTypeScript) {
   }
 
   const parsedFiles = []
-  const scriptFiles = sourceFiles.filter((file) => path.extname(file.name).toLowerCase() !== '.py')
+  const scriptFiles = sourceFiles.filter((file) => {
+    const extension = path.extname(file.name).toLowerCase()
+    return extension !== '.py' && extension !== '.rs'
+  })
   const pythonFiles = sourceFiles.filter((file) => path.extname(file.name).toLowerCase() === '.py')
+  const rustFiles = sourceFiles.filter((file) => path.extname(file.name).toLowerCase() === '.rs')
   let typescript = null
   if (scriptFiles.length > 0) {
     typescript = getTypeScript()
@@ -227,6 +234,17 @@ function processFolder(folder, explicit, options, getTypeScript) {
         return { error: `${display(path.join(folder, result.relative))}: ${syntax.message}` }
       }
       if (result.functions.length > 0) parsedFiles.push({ name: result.relative, functions: result.functions })
+    }
+  }
+  if (rustFiles.length > 0) {
+    for (const file of rustFiles) {
+      let functions
+      try {
+        functions = parseRustSource(file.text)
+      } catch (error) {
+        return { error: `${display(file.fullPath)}: ${error.message}` }
+      }
+      if (functions.length > 0) parsedFiles.push({ name: file.name, functions })
     }
   }
   parsedFiles.sort((left, right) => left.name.localeCompare(right.name))

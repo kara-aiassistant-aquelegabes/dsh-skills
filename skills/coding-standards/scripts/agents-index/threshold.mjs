@@ -4,7 +4,7 @@
  */
 import path from 'node:path'
 
-export const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.py'])
+export const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.py', '.rs'])
 
 export const IGNORED_DIRS = new Set([
   '.git',
@@ -20,6 +20,7 @@ export const IGNORED_DIRS = new Set([
   '.pytest_cache',
   '.ruff_cache',
   '.tox',
+  'target',
 ])
 
 export const FILE_LINE_THRESHOLD = 200

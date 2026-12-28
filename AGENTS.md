@@ -25,7 +25,8 @@ repository root.
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
 | `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, mobile and narrow-panel tab layout, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 14 references, 5 assets, 26 scripts |
-| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 17 scripts |
+| `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, Rust with the rust-skills companion, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 19 scripts |
+| `rust-skills` | `skills/rust-skills/SKILL.md` | Editing, reviewing, or refactoring Rust code or Cargo.toml: ownership and borrowing, error handling, memory, unsafe code, API and trait design, async, serde, macros, performance, linting, documentation and tests. Pairs with `coding-standards` as the shared baseline | 268 rules, 1 reference, 1 upstream note, 1 hash manifest, 1 license |
 | `dsh-self-update` | `skills/dsh-self-update/SKILL.md` | DSH has just been upgraded, restarted, or recreated and presets, sessions, plugins, models, compaction, schedules, or workspaces behave incorrectly; broken agent presets after restart, missing child plugin resolution, post-upgrade scan failures, session v3→v4 migration issues, workspace storage schema errors, incompatible third-party plugins that loaded but do not work | 1 reference, 1 script |
 
 ### dsh-plugin-standards tools
@@ -194,9 +195,10 @@ repository root.
 - `skills/coding-standards/UPSTREAM.md`: source, pinned commit, license and
   what changed from the upstream skill.
 - `skills/coding-standards/scripts/agents-index.mjs`: CLI that generates and
-  checks per-folder `AGENTS.md` indexes from JavaScript, TypeScript and
-  Python files; with `--write --fill-from-comments` it also inserts harvested
-  one-line summaries for JavaScript and TypeScript functions missing one.
+  checks per-folder `AGENTS.md` indexes from JavaScript, TypeScript, Python
+  and Rust files; with `--write --fill-from-comments` it also inserts
+  harvested one-line summaries for JavaScript and TypeScript functions
+  missing one.
 - `skills/coding-standards/scripts/agents-index/parse.mjs`: AST extraction of
   functions, line ranges, parameters and comment descriptions, plus harvest
   candidates from `@returns` text and detached comments.
@@ -210,6 +212,13 @@ repository root.
   predicate for `agents-index` and the Python audit.
 - `skills/coding-standards/scripts/agents-index/typescript.mjs`: TypeScript
   compiler resolution for `--typescript`, environment and sibling clones.
+- `skills/coding-standards/scripts/agents-index/rust.mjs`: dependency-free
+  Rust source scanner that extracts free functions, impl and trait methods,
+  nested and module functions, doc-comment descriptions, parameters and line
+  ranges for `AGENTS.md` indexes.
+- `skills/coding-standards/scripts/agents-index/rust-lexer.mjs`: Rust lexer
+  and structural delimiter validation that feeds the Rust index scanner,
+  including comments, strings, raw strings and balanced delimiters.
 - `skills/coding-standards/scripts/audit-python.mjs`: CLI for the static
   Python audit, with JSON output and exit codes.
 - `skills/coding-standards/scripts/python-audit/check.mjs`: Python file
@@ -239,6 +248,19 @@ repository root.
   constant scanner, lexer and numeric expression evaluator grouped by value
   across source files.
 
+### rust-skills tools
+
+- `skills/rust-skills/rules/`: 268 rule files in 26 categories; `SKILL.md` is
+  the index.
+- `skills/rust-skills/references/pragmatic-rust-guidelines.md`: Microsoft
+  Pragmatic Rust Guidelines crosswalk with adopted, covered, partial and not
+  adopted status per guideline.
+- `skills/rust-skills/UPSTREAM.md`: source, pinned commit, license, what
+  changed and what was not vendored.
+- `skills/rust-skills/UPSTREAM.sha256`: SHA-256 manifest for the 268 rules,
+  the reference and the license text.
+- `skills/rust-skills/LICENSE`: upstream MIT license text.
+
 ### dsh-self-update tools
 
 - `skills/dsh-self-update/references/post-upgrade-scan.md`: detailed command
@@ -257,8 +279,8 @@ repository root.
 ## Shared tools
 
 - `scripts/check-skills.mjs`: validates frontmatter, skill structure, required
-  sections, relative links, tool references, index completeness, and the issue
-  template.
+  sections, relative links outside code blocks and inline code, tool
+  references, index completeness, and the issue template.
 - `test/check-skills.test.mjs`: offline tests for the validator.
 - `test/components.test.mjs`: offline tests for the component filter helpers.
 - `test/agents-index.test.mjs`: offline tests for the `AGENTS.md` index
@@ -268,6 +290,11 @@ repository root.
 - `test/agents-index-python.test.mjs`: offline tests for Python index
   extraction, comments, docstrings, decorators, parse errors and Python-only
   folders without TypeScript.
+- `test/agents-index-rust.test.mjs`: offline tests for Rust index extraction,
+  methods, traits, nested and module functions, doc comments, parse errors and
+  Rust-only folders without TypeScript.
+- `test/rust-skills.test.mjs`: offline tests for the vendored rust-skills
+  hashes, rule structure and `SKILL.md` index parity.
 - `test/audit-python.test.mjs`: offline tests for the Python audit rules, JSON
   shape, line length, `noqa`, no-execution and usage errors.
 - `test/audit-python-index.test.mjs`: offline tests for the Python index rule,

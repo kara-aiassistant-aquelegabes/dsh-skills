@@ -94,6 +94,29 @@ test('rejects a broken relative link', () => {
   assert.match(checkRepository(root).join('\n'), /broken link/);
 });
 
+test('ignores links inside fenced blocks and inline code', () => {
+  const root = fixture();
+  write(
+    root,
+    'skills/demo/references/guide.md',
+    [
+      'Uses assets/helper.js.',
+      '',
+      'Inline `[broken](missing-inline.md)` stays text.',
+      '',
+      '```markdown',
+      '[broken](missing-fence.md)',
+      '```',
+      '',
+      '~~~markdown',
+      '[broken](missing-tilde.md)',
+      '~~~',
+      '',
+    ].join('\n'),
+  );
+  assert.deepEqual(checkRepository(root), []);
+});
+
 test('rejects a frontmatter name that differs from the directory', () => {
   const root = fixture();
   const file = path.join(root, 'skills/demo/SKILL.md');

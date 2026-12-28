@@ -38,3 +38,7 @@ for this repository:
   baseline with house rules, a `scripts/audit-python.mjs` static audit with a
   shared Python standard-library analyzer, and Python source support in
   `agents-index.mjs` for `.py` files, docstrings and leading comments.
+- Rust support was added: the skill points Rust code to the `rust-skills`
+  companion, and `agents-index.mjs` extracts free functions, impl and trait
+  methods, nested and module functions, doc comments, parameters and line
+  ranges from `.rs` files through `scripts/agents-index/rust.mjs`.
