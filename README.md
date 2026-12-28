@@ -9,7 +9,8 @@ references, helpers, and copyable components an agent needs to apply it.
 | Skill | Problem it solves |
 |---|---|
 | [`dsh-plugin-standards`](skills/dsh-plugin-standards/SKILL.md) | DSH plugin browser UI and Host halves drift: TypeScript plugins without a canonical client or Host-only scaffold, committed build output and tag installs that fail without `prepare` allowlists, existing code that misses the standards, visibility controls missing on sibling panels, settings pages without categories, switches scattered among other fields, native selects, boolean checkboxes, text refresh buttons, inconsistent hide controls, log boxes that cannot be resized, partial translations, tab rows that overlap in narrow side panels or on mobile, sidebar pages without a way back to settings, client bundles that drift from source, form metadata that disagrees with the Host Config schema, partial Config entries whose absent arrays get materialized, host services re-invented or `any`-typed instead of reading the narrow context, detached host method casts that lose their receiver, and plugin upgrades that leave no mounted generation. This skill sets the compliance, visibility, settings, component, panel action, sidebar, localization, mobile and narrow-panel layout and host-service typing rules, lists the native components to reuse, supplies the missing components, and ships client bundling, client test harness, Host integration testing, client and Host-only TypeScript plugin scaffold, layout migration, form parity, plugin audit warnings, protected-branch check migration, build/CI, host-service typing and live-reload helpers. It loads `coding-standards` as the shared code baseline and combines the compliance pass across both skills. |
-| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, Python code has no PEP 8 baseline or audit, immutable configuration and user-managed settings are mixed together, duplicated limits hide in several modules, growing folders have no function or folder-index navigation, and tests depend on host binaries. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, Python and PEP 8, the `config.json` versus `config.ts`/`config.js` split, constant-duplication detection, `AGENTS.md` function and folder indexes with a generator script, hermetic test fixtures, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline. |
+| [`coding-standards`](skills/coding-standards/SKILL.md) | Code conventions drift: files grow past 400 lines, JavaScript appears where TypeScript is available, Python code has no PEP 8 baseline or audit, Rust code has no shared baseline or folder index, immutable configuration and user-managed settings are mixed together, duplicated limits hide in several modules, growing folders have no function or folder-index navigation, and tests depend on host binaries. This skill sets the baseline naming, immutability, error-handling, React and API conventions, the house defaults for file length, TypeScript, Python and PEP 8, Rust through the `rust-skills` companion, the `config.json` versus `config.ts`/`config.js` split, constant-duplication detection, `AGENTS.md` function and folder indexes with a generator script, hermetic test fixtures, and the behaviour for reading and editing out-of-standard code. For DSH plugin browser UI, use it with `dsh-plugin-standards`, which supplies the UI rules on top of this baseline; for Rust, use it with `rust-skills`. |
+| [`rust-skills`](skills/rust-skills/SKILL.md) | Rust code drifts from idiomatic, safe and fast patterns: needless clones, `.unwrap()` in production, unbounded channels, blocking work on async threads, unguarded unsafe blocks, leaky public APIs, weak error types and hidden allocation costs. This skill indexes 268 Rust rules across 26 categories (ownership, errors, memory, unsafe, API, async, concurrency, optimization, types, traits, serde, macros, performance, linting, documentation and tests) with one file per rule loaded on demand. It is vendored from `leonardomso/rust-skills` at a pinned commit with MIT license, provenance and per-file hashes, and pairs with `coding-standards` as the shared baseline. |
 | [`dsh-self-update`](skills/dsh-self-update/SKILL.md) | Post-upgrade diagnostics after DSH upgrade, restart, or recreate: broken presets, dead child plugins, session v3→v4 migration failures, workspace/schedule storage errors, incompatible third-party plugins, missing rehydrate bits, stale compatibility exemptions, and model catalog gaps. Keeps an atomic run counter, runs the automated scan (verify, probe, audit), parallelizes fixes via Agent Teams, and verifies the result. Triages the 0.3 and 0.4 incident lessons. |
 
 ## Installing
@@ -23,14 +24,16 @@ customSkillDirs:
   - /path/to/dsh-skills/skills
 ```
 
-The plugin skills work together: `dsh-plugin-standards` loads
+The skills work together: `dsh-plugin-standards` loads
 `coding-standards` before reading or changing plugin code, so install both.
-`dsh-self-update` is standalone and can be installed on its own.
-Alternatively, link or copy the skill directories into your DSH home:
+`rust-skills` loads `coding-standards` for Rust work, and `dsh-self-update` is
+standalone and can be installed on its own. Alternatively, link or copy the
+skill directories into your DSH home:
 
 ```sh
 ln -s /path/to/dsh-skills/skills/dsh-plugin-standards ~/.dsh/skills/dsh-plugin-standards
 ln -s /path/to/dsh-skills/skills/coding-standards ~/.dsh/skills/coding-standards
+ln -s /path/to/dsh-skills/skills/rust-skills ~/.dsh/skills/rust-skills
 ln -s /path/to/dsh-skills/skills/dsh-self-update ~/.dsh/skills/dsh-self-update
 ```
 
@@ -59,14 +62,22 @@ is not installed, it continues with the UI rules and says so.
 `skills/coding-standards/scripts/agents-index.mjs`. It needs the `typescript`
 package resolvable from the target project or the skill checkout; running
 `npm install` in the clone provides it. The generator indexes JavaScript,
-TypeScript and Python files; Python folders use Python 3.10 or newer and do
-not need TypeScript. With `--write --fill-from-comments`, it harvests a
-missing JavaScript or TypeScript description from `@returns` text or a
-detached comment above the function and inserts it as a one-line summary in
-the source; Python files are not rewritten. In recursive mode it maintains a
+TypeScript, Python and Rust files; Python folders use Python 3.10 or newer
+and Rust folders use the built-in Rust parser, so neither needs TypeScript.
+With `--write --fill-from-comments`, it harvests a missing JavaScript or
+TypeScript description from `@returns` text or a detached comment above the
+function and inserts it as a one-line summary in the source; Python and Rust
+files are not rewritten. In recursive mode it maintains a
 `folder-indexes` managed block in the root and ancestor `AGENTS.md` files
 listing the generated folder indexes, and `--check` fails when a folder index
 has no link in its nearest ancestor or stale block entries remain.
+
+`rust-skills` ships its rules under `skills/rust-skills/rules/`, one Markdown
+file per rule, with `SKILL.md` as the index. The optional Microsoft Pragmatic
+Rust Guidelines crosswalk is in
+`skills/rust-skills/references/pragmatic-rust-guidelines.md`. Provenance,
+license and the excluded upstream compile harness are recorded in
+`skills/rust-skills/UPSTREAM.md`, and `UPSTREAM.sha256` pins the rule bytes.
 
 `coding-standards` ships the Python audit at
 `skills/coding-standards/scripts/audit-python.mjs`. It checks the PEP 8

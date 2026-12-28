@@ -11,9 +11,9 @@ would otherwise mean reading a whole file. The threshold lives once in
 `scripts/agents-index/threshold.mjs` and is shared by `agents-index.mjs`, the
 Python audit and the plugin audit.
 
-Source files include TypeScript, JavaScript and Python. Test modules count as
-source files: a test folder with two or more source files or a file above 200
-lines gets its own `AGENTS.md` index. Fixture data such as JSON and JSONL
+Source files include TypeScript, JavaScript, Python and Rust. Test modules count
+as source files: a test folder with two or more source files or a file above
+200 lines gets its own `AGENTS.md` index. Fixture data such as JSON and JSONL
 files is not a source file, and folders that hold only those files are
 skipped. A folder of source files that meets the threshold but has no named
 functions still gets an index: its managed block lists the data-only source
@@ -44,7 +44,7 @@ node <skill-dir>/scripts/agents-index.mjs <folder> --check
   with `--check` or used without `--write` it exits `2` as a usage error.
   It harvests a one-line summary for a function missing a description and
   inserts it as a `/** ... */` comment in the source (see Descriptions).
-  JavaScript and TypeScript only; Python files are never rewritten.
+  JavaScript and TypeScript only; Python and Rust files are never rewritten.
 - `--recursive` walks subfolders and processes those with two or more direct
   source files, a file above 200 lines, or an existing managed block. It also
   resolves the root and maintains or validates the folder-index link blocks
@@ -70,12 +70,18 @@ failing, it checks sibling `dsh-skills` clones at `<ancestor>/dsh-skills` and
 the current directory. Running `npm install` in the `dsh-skills` clone installs
 the pinned version.
 
-Python files use a second parser that runs under Python 3.10 or newer. The
+Python files use a separate parser that runs under Python 3.10 or newer. The
 script resolves the interpreter from `PYTHON`, then `python3`, then `python`.
-Python-only folders never load the TypeScript compiler. A mixed folder needs
-both interpreters, and an unavailable one makes the run exit `2` with an
-actionable message. The `PYTHON` environment variable is the override when the
-default command is not the interpreter the project uses.
+Python-only folders never load the TypeScript compiler. A folder mixing Python
+with JavaScript or TypeScript needs both interpreters, and an unavailable one
+makes the run exit `2` with an actionable message. The `PYTHON` environment
+variable is the override when the default command is not the interpreter the
+project uses.
+
+Rust files use a bundled dependency-free Node scanner that reads the source
+text and never runs `rustc`. It needs neither TypeScript nor Python, so
+Rust-only folders never load the TypeScript compiler. A mixed folder loads only
+the parsers its file extensions need.
 
 ### Installed skill copy
 
@@ -114,6 +120,9 @@ flag. When resolution fails, the error exits `2`, names `--typescript` and
 The tool is split into `scripts/agents-index.mjs` for the CLI and file writes,
 `scripts/agents-index/parse.mjs` for TypeScript and JavaScript AST
 extraction, `scripts/agents-index/typescript.mjs` for compiler resolution,
+`scripts/agents-index/rust-lexer.mjs` for Rust tokenization, comments and
+delimiter validation, `scripts/agents-index/rust.mjs` for Rust function,
+method, trait, nested and module extraction and doc-comment descriptions,
 `scripts/agents-index/markdown.mjs` for tables, escaping, data-folder notes
 and managed blocks, `scripts/agents-index/folder-links.mjs` for recursive
 root resolution and folder-index link maintenance and checks,
@@ -122,11 +131,12 @@ ignored directories, line counting and folder threshold, and the shared
 `scripts/python/` analyzer for Python extraction.
 
 The script indexes `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`,
-`.cjs` and `.py` files. It skips `.d.*` and minified JavaScript files,
+`.cjs`, `.py` and `.rs` files. It skips `.d.*` and minified JavaScript files,
 `.pyi` stubs, and directories named `node_modules`, `.git`, `dist`, `build`,
 `coverage`, `vendor`, `__pycache__`, `.venv`, `venv`, `.mypy_cache`,
-`.pytest_cache`, `.ruff_cache` and `.tox`. Other languages keep the manual
-table format below.
+`.pytest_cache`, `.ruff_cache`, `.tox` and `target`. The `target` directory is
+Rust build output and is never indexed. Other languages keep the manual table
+format below.
 
 The script writes a managed block:
 
@@ -169,6 +179,11 @@ No named functions; data-only source files: `en.ts`, `pt.ts`.
   Without a docstring, use a leading `#` comment directly above the first
   decorator or the `def` line. Directive comments such as `noqa`,
   `type: ignore`, `pylint:`, `fmt:`, `TODO` and `FIXME` are ignored.
+- For a Rust function, method or trait default method, use the first sentence
+  of a `///` doc comment, a `/** ... */` block doc comment, or a leading `//`
+  comment directly above the item. Attributes may sit between the comment and
+  the item. Directive comments such as `clippy`, `allow(...)`, `TODO` and
+  `FIXME` are ignored.
 - Anonymous functions, anonymous callbacks and object shorthand methods stay
   excluded. Every named function, including nested test helpers, returned
   function expressions and object-literal stubs, needs a leading summary
@@ -197,8 +212,8 @@ the table is kept and the source is left untouched, as is a function whose
 leading comment already yields a description. Functions with no harvestable
 comment are listed on stderr as `no harvestable comment for <file>:<name>`
 and still fail as missing. `--check` is unchanged: it never fills, and still
-fails when a description is absent, even if one could be harvested. Python
-files are out of scope for the fill.
+fails when a description is absent, even if one could be harvested. Python and
+Rust files are out of scope for the fill.
 
 ## Format
 
@@ -238,6 +253,15 @@ Rules for the table:
 - In Python, include `def` and `async def`, nested functions and methods, and
   dunder methods under their real names such as `Class.__init__`. Lambdas and
   `.pyi` stubs have no rows.
+- In Rust, include free functions with modifiers such as `pub`, `pub(...)`,
+  `async`, `unsafe`, `const` and `extern "ABI"`, methods inside `impl` blocks
+  qualified by the last path segment of the target type (`Type.method`,
+  including `impl<T> Type<T>` and `impl Trait for Type`), default methods
+  inside `trait` blocks with a body (`Trait.method`), nested functions
+  (`outer.inner`) and functions inside `mod` blocks (`module.function`, nested
+  modules joined with `.`). Trait method declarations without a body, closures,
+  function declarations in `extern` blocks and macro-generated functions have
+  no rows, and macros are never expanded.
 - Nested functions and methods use a qualified path: `outer.inner`,
   `Class.method.inner`. Internal functions are included, not only exports,
   including nested test helpers and returned factory functions.
@@ -250,11 +274,16 @@ Rules for the table:
 - In Python, the range starts at the first decorator when the function has
   one, otherwise at the `def` or `async def` line, and ends at the last body
   line. Leading comments are excluded.
+- In Rust, the range starts at the `fn` keyword line and ends at the closing
+  brace line of the body. Leading comments and attributes are excluded.
 - `Parameters` copies the parameter list with types when the language has
   them, and says `none` when the function takes no parameters.
 - Python parameters are normalized to one line with positional-only `/`,
   `*args`, keyword-only `*`, `**kwargs`, annotations and defaults. A default
   on an annotated parameter uses spaces around `=`.
+- Rust parameters are normalized to one line, including patterns and types,
+  such as `mut value: u32, name: &str`. Generics and `where` clauses stay out
+  of the Parameters column, and an empty list says `none`.
 - `Description` is one sentence about what the function does.
 - A file with no functions is left out; types-only or constants-only files
   can be mentioned in one line above the tables if that helps navigation.

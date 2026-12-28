@@ -71,11 +71,33 @@ function readFrontmatter(file) {
   return { ok: true, fields, body: text.slice(end + 4) };
 }
 
+function stripCode(text) {
+  const lines = [];
+  let fence = null;
+  for (const line of text.split('\n')) {
+    const opening = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fence === null) {
+      if (opening !== null) {
+        fence = opening[1];
+        continue;
+      }
+      lines.push(line.replace(/`+[^`]*`+/g, ''));
+      continue;
+    }
+    const closing = line.match(/^\s*([`~]{3,})\s*$/);
+    if (closing !== null && closing[1][0] === fence[0] && closing[1].length >= fence.length) {
+      fence = null;
+    }
+  }
+  return lines.join('\n');
+}
+
 function markdownLinks(text) {
   const links = [];
   const pattern = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  const visible = stripCode(text);
   let match;
-  while ((match = pattern.exec(text)) !== null) {
+  while ((match = pattern.exec(visible)) !== null) {
     let target = match[1].trim();
     if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
     links.push(target);
