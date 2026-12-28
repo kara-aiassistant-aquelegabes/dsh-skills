@@ -72,7 +72,7 @@ explains a `dirty` or `skipped` result.
 | `no-any` | `coding-standards` | `any` type usage in `src/` and `test/` (`: any`, `<any>`, `as any`, `any[]`, generic and union positions) after stripping comments, strings and template literals. |
 | `agents-index` | `coding-standards` | Runs `agents-index.mjs --check --recursive` and reports its stdout/stderr; the threshold and drift live only in `agents-index.mjs`. A folder below the threshold is not reported. A missing `AGENTS.md` is `missing AGENTS.md; run agents-index.mjs --write --recursive`; a stale index is `AGENTS.md index is out of date; run agents-index.mjs --write --recursive`; missing descriptions and environment failures, including a missing TypeScript compiler, become actionable problems. |
 | `locale-ids` | `dsh-plugin-standards` | Dictionaries from the built client bundle or `locale/*.json`: exact `en`, `pt`, `es`, `zh` ids (rejecting `pt-BR`, `zh-CN` and others), equal flattened key sets. When `locale/` exists its files are validated even if the client bundle also carries dictionaries. A client UI with no dictionaries anywhere is reported. |
-| `client-controls` | `dsh-plugin-standards` | Client source has no raw `<select>`, `<button>` or `<input>` element or `h`/`create`/`createElement` factory for them, imports `@deepseek-ai/dsh-client-ui-primitives/client`, and uses the required native atoms when form metadata is available: `Switch` for boolean fields, `SegmentedTabs` for two or more tabs, `createSearchableSelect` or `SearchableSelect` plus `Menu` for model fields, and `Input` or `SettingsValueField` for non-boolean fields. Missing metadata is a warning, not a problem. |
+| `client-controls` | `dsh-plugin-standards` | Client source has no raw `<select>`, `<button>` or `<input>` element or `h`/`create`/`createElement` factory for them, imports `@deepseek-ai/dsh-client-ui-primitives/client`, and uses the required native atoms when form metadata is available: `Switch` for boolean fields, `SegmentedTabs` plus `role="tabpanel"` and `aria-labelledby` wiring for two or more tabs, `createSearchableSelect` or `SearchableSelect` plus `Menu` for model fields, and `Input` or `SettingsValueField` for non-boolean fields. Missing metadata is a warning, not a problem. |
 | `config-split` | `coding-standards` | When `config.json` exists, exactly one non-test source file reads or imports it. A `config.ts`/`config.js` module exporting `Config` is accepted at any depth. Without that export, a canonical module (plugin root or `src/config.*`) or a nested module declaring a schemastery-shaped schema under another name (imports schemastery, assigns `Schema.*`, or exports a schema-shaped object) is reported; another nested feature store module named `config.*` is silent. A registered settings slot (`plugins.bundle.config`, `plugins.row.config`, `settings.section`) with no module exporting `Config` anywhere is reported. |
 | `config-duplication` | `coding-standards` | Warning, not a problem. Passes the discovered hand-written source files to the sibling `coding-standards/scripts/config-duplication/scan.mjs` scanner, which skips tests, fixtures, generated banners, declarations and minified files. A constant whose value appears in two or more different files is reported at each file and line with the value, the other `file:line` entries and a reminder to move shared limits or defaults to `config.json`. When the sibling scanner is not installed the rule adds one warning at `.` line 1 and the audit continues. |
 | `detached-method-cast` | `dsh-plugin-standards` | Warning, not a problem. In non-test hand-written source files after stripping comments and literals, finds `const`/`let`/`var name = object.method as <function type>` where the cast is visibly a function type (`(...) => ...`, a parenthesized arrow type or `Function`) and the variable is invoked bare as `name(...)` in the same file. Optional chains on the object (`svc?.method`) count. A variable only called through `name.call(...)` or `name.bind(...)`, or never invoked bare, is ignored. The warning names the method chain, the variable and the cast declaration line. |
@@ -93,6 +93,9 @@ explains a `dirty` or `skipped` result.
   [mobile-and-narrow-panels.md](mobile-and-narrow-panels.md).
 - `client-controls` native atom checks run only when a built client bundle
   provides `FIELDS`/`TABS` metadata. Without a bundle they become a warning.
+  The settings panel metadata rules (`tabs-missing`, `tab-shape`,
+  `tab-unused`, `field-category`) live in `check-form-schema.mjs` and fail
+  the required `form-schema` check for any plugin with a browser client.
 - `agents-index` needs the TypeScript compiler API resolvable from the plugin,
   the working directory or a dsh-skills checkout; when it is missing, the
   audit reports one actionable problem instead of crashing.
@@ -328,6 +331,8 @@ choices.
   formatting.
 - `scripts/form-schema/load.mjs`: bundle evaluation and locale loading shared
   with [form-schema.md](form-schema.md).
+- `scripts/form-schema/panels.mjs`: category panel rules for `TABS` and the
+  `tab`/`category` mapping on every field descriptor.
 - `scripts/scaffold/templates.mjs`: canonical tsconfig, workflow and package
   constants used by the scaffold.
 - `scripts/scaffold/package.mjs`: pure `package.json` merge and validation

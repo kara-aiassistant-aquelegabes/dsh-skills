@@ -20,6 +20,9 @@ it.
 When the settings have two or more natural categories, split them into tabs.
 Use `SegmentedTabs` from
 `@deepseek-ai/dsh-client-ui-primitives/client`; do not build a tab strip.
+`dsh-self-improvement` is the reference implementation: its settings page
+renders General, Memory, Review and Rules as four category panels from `TABS`
+and category-tagged fields.
 
 - Each tab has a stable `value`, a localized `label`, an `id`, and a
   `panelId`.
@@ -45,6 +48,30 @@ Use `SegmentedTabs` from
   compound setting such as a custom-value switch and its value field.
 - Switch placement follows the decision table below.
 
+### Category metadata and validation
+
+The category panels are described in client metadata and checked by
+`scripts/check-form-schema.mjs` and `scripts/audit-plugin.mjs`:
+
+- `TABS` or `helpers.TABS` is an array of at least two descriptors. Each
+  descriptor has a non-empty unique `value` and a non-empty `labelKey`, `id`
+  and `panelId`. A single-category page omits `TABS`.
+- Every `FIELDS` descriptor names its panel with `tab` or `category`. When a
+  descriptor carries both, both values must match. A declared category must
+  equal one `TABS[].value`, and every declared tab must have at least one
+  field. Hidden descriptors from a custom block count like visible ones.
+- A page whose fields declare two or more distinct categories without `TABS`
+  fails as `tabs-missing`. A page with zero or one category and no `TABS`
+  renders directly and is valid.
+- `TABS` shape, duplicate values, one-tab exports, unknown field categories
+  and unused tabs fail as `tab-shape`, `tab-unused` or `field-category` in
+  `scripts/check-form-schema.mjs`.
+- When metadata declares two or more tabs, the client source must use
+  `SegmentedTabs` and render the active panel with `role="tabpanel"`, `id` and
+  `aria-labelledby`. The audit `client-controls` rule reports a missing
+  `SegmentedTabs` usage, `tabpanel` role or `aria-labelledby` wiring when the
+  built client exports metadata.
+
 ### Switch placement
 
 | Switch role | Placement | Example |
@@ -69,8 +96,8 @@ each field and declares the headings in `SECTIONS`:
 
 ```js
 export const TABS = [
-  { value: 'channel', labelKey: 'tabChannel' },
-  { value: 'options', labelKey: 'tabOptions' },
+  { value: 'channel', labelKey: 'tabChannel', id: 'chat-tab-channel', panelId: 'chat-panel-channel' },
+  { value: 'options', labelKey: 'tabOptions', id: 'chat-tab-options', panelId: 'chat-panel-options' },
 ];
 
 export const SECTIONS = [
@@ -112,8 +139,9 @@ whose block renders its own controls and saves through its own route must
 still export `FIELDS` covering every volatile `Config` path. Fields the block
 renders itself carry `hidden: true` so they stay in the form change set and
 under the schema, bounds and label checks; a page that tabs also exports
-`TABS`. Every descriptor needs its label key in all four dictionaries (`en`,
-`pt`, `es`, `zh`).
+`TABS`, and every descriptor still names its `tab` or `category`. Every
+descriptor needs its label key in all four dictionaries (`en`, `pt`, `es`,
+`zh`).
 
 Inventory the schema module before writing descriptors: count `.volatile()`
 occurrences in the schema module. Every volatile path needs a descriptor and

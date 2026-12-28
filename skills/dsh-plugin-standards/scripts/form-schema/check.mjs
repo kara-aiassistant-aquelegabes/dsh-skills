@@ -6,6 +6,7 @@
  * `path: rule message` and `--json` serializes them unchanged.
  */
 import { REQUIRED_LOCALES } from './load.mjs';
+import { checkPanels } from './panels.mjs';
 
 /** Whether a value is a plain object. */
 function isRecord(value) {
@@ -283,18 +284,14 @@ export function checkFormSchema({ config, fields, tabs, sections, dictionaries }
     }
   }
 
-  if (tabs !== undefined) {
-    if (!Array.isArray(tabs)) {
-      add('label', 'TABS', 'TABS must be an array of tab descriptors');
-    } else {
-      for (const [index, tab] of tabs.entries()) {
-        const scope = `tabs.${typeof tab?.value === 'string' ? tab.value : index}`;
-        if (!isRecord(tab) || typeof tab.labelKey !== 'string' || tab.labelKey.length === 0) {
-          add('label', scope, 'tab descriptor needs a string labelKey');
-        } else {
-          requireKey(tab.labelKey, scope, 'tab label');
-        }
-      }
+  for (const problem of checkPanels({ fields, tabs })) {
+    add(problem.rule, problem.path, problem.message);
+  }
+  if (Array.isArray(tabs)) {
+    for (const [index, tab] of tabs.entries()) {
+      if (!isRecord(tab) || typeof tab.labelKey !== 'string' || tab.labelKey.length === 0) continue;
+      const scope = `tabs.${typeof tab.value === 'string' && tab.value.length > 0 ? tab.value : index}`;
+      requireKey(tab.labelKey, scope, 'tab label');
     }
   }
   const declaredSections = new Set();
