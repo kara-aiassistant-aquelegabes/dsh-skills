@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-standards
-description: Use when creating or changing a DeepSeek Harness plugin's browser UI (settings pages, tabs, mobile and narrow-panel layout, selects, switches, logs, sidebar panels, panel header actions, visibility controls, localized copy) or its Host half (narrow Cordis context, typed ctx.get accessors, host service shapes, boundary casts, ambient declarations). Also use when reviewing or auditing plugin code against the Kara standards and deciding whether other panels need visibility controls.
+description: Use when creating or changing a DeepSeek Harness plugin's browser UI (settings pages, tabs, mobile and narrow-panel layout, selects, switches, logs, sidebar panels, panel header actions, visibility controls, localized copy) or its Host half (narrow Cordis context, typed ctx.get accessors, host service shapes, boundary casts, ambient declarations), or when any change to a DSH plugin must validate that its settings page categorizes options into panels. Also use when reviewing or auditing plugin code against the Kara standards and deciding whether other panels need visibility controls.
 ---
 
 # DSH plugin standards
@@ -56,6 +56,14 @@ say in the summary that the baseline skill was not installed.
   file this task reads or changes.
 - A plugin with a configuration page and two or more option categories uses
   tabs, one tab per category, built with the native `SegmentedTabs`.
+- A settings page with two or more categories exports `TABS` with a unique
+  `value`, localized `labelKey`, `id` and `panelId` per panel, and every
+  `FIELDS` descriptor names its panel with `tab` or `category`. Both names
+  must agree when present, every category must match a declared tab, every tab
+  must have a field, and a single-category page omits `TABS`. The settings
+  panel rules in `scripts/check-form-schema.mjs` and the `client-controls`
+  audit fail missing, malformed, unknown or unused tabs and missing
+  `tabpanel`/`aria-labelledby` wiring.
 - A plugin page and its native `SegmentedTabs` strips fit a 360 CSS px narrow
   panel: page horizontal padding is 12px, a 2-tab strip stays one row, 3 or 4
   tabs wrap into 2 columns and 5 or more into 3 columns, every tab is at least
@@ -164,6 +172,10 @@ say in the summary that the baseline skill was not installed.
   not fail the suite. After a workflow job or matrix change, run
   `scripts/check-required-checks.mjs <owner>/<repo>` and hand the printed
   `PATCH` commands to the operator; the helper never writes branch protection.
+- Every change to a plugin, whichever files it touches, validates the plugin
+  settings page category panels before closing. Migrate an off-standard
+  settings page into panels in the same change; ask only when category names
+  or grouping are a product choice.
 
 ## References
 
@@ -189,6 +201,27 @@ say in the summary that the baseline skill was not installed.
 These scenarios apply to the plugin's browser UI code. With the companion
 skill loaded, check its rules in the same reading pass and apply the combined
 procedure below.
+
+### Settings panels on every plugin change
+
+Any active edit task on a plugin validates the settings page category panels,
+even when the task changes the Host half, tests, documentation or
+configuration and never opens the settings page. Run
+`scripts/check-plugin.mjs <plugin-dir>` (or the focused
+`scripts/check-form-schema.mjs` plus `scripts/audit-plugin.mjs` when a full
+suite is not possible) and require the pages to follow the panel contract in
+[references/settings-pages.md](references/settings-pages.md): categories as
+`SegmentedTabs` panels, `TABS` descriptors with `value`, `labelKey`, `id` and
+`panelId`, every `FIELDS` entry mapped through `tab` or `category`, and
+`tabpanel`/`aria-labelledby` wiring in the client.
+
+- Inside an active edit task, a plugin settings page that fails the panel
+check is migrated in the same change, even when the reported issue came from
+another file. Do not close the task with the check failing.
+- Outside an active edit task, report the panel findings and ask before
+editing, as the compliance procedure below requires.
+- Host-only plugins and plugins with no settings page have nothing to
+validate for this rule.
 
 ### Compliance found while reading
 
@@ -279,7 +312,10 @@ candidates.
   master enables in the Options tab under localized sections, action and
   compound switches next to the fields they affect, every select and
   multi-select has text search, every boolean uses `Switch`, and every log
-  viewer has vertical resize.
+  viewer has vertical resize. Confirm `TABS` has unique `value`, `labelKey`,
+  `id` and `panelId` per tab, `FIELDS` names its tab or category for every
+  descriptor, every tab has a field, and the client renders `role="tabpanel"`
+  with `id` and `aria-labelledby`.
 - Confirm every panel refresh is icon-only with a localized tooltip and
   accessible name, and sits next to the settings gear when both exist.
 - Confirm every hideable panel uses the native eye icons and leaves a visible

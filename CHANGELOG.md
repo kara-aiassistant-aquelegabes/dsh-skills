@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.16.0 - 2026-12-28
+
+### Added
+
+- Category panel validation in `dsh-plugin-standards`: settings pages with
+  two or more categories must export `TABS` with unique `value` values and
+  non-empty `labelKey`, `id` and `panelId`; every `FIELDS` descriptor must map
+  to a declared tab through `tab` or `category`, and every declared tab must
+  have a field. `scripts/check-form-schema.mjs` reports `tabs-missing`,
+  `tab-shape`, `tab-unused` and `field-category` through the new
+  `scripts/form-schema/panels.mjs` module, keeping `check.mjs` below the file
+  length ceiling.
+- The audit `client-controls` rule now also requires `role="tabpanel"` and
+  `aria-labelledby` wiring in client source when metadata declares two or more
+  tabs.
+- `dsh-plugin-standards` now requires every active edit task on a plugin,
+  whatever files it touches, to validate the settings category panels and to
+  migrate an off-standard settings page in the same change. The root house
+  rules in `/root/.dsh/AGENTS.md` carry the same gate.
+
+### Changed
+
+- Documented the panel metadata contract and validation rules in
+  `settings-pages.md`, `form-schema.md` and `plugin-audit.md`; the
+  `dsh-self-improvement` settings page remains the reference implementation
+  and was not modified.
+- Added offline tests for tab shape, missing tabs, unknown categories,
+  conflicting `tab`/`category` values, unused tabs, single-category pages and
+  missing tabpanel/aria wiring; updated existing fixtures to carry tab ids and
+  panel ids.
+
 ## 0.15.0 - 2026-12-27
 
 ### Added

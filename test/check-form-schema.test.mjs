@@ -1,148 +1,22 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
 import { checkFormSchema } from '../skills/dsh-plugin-standards/scripts/form-schema/check.mjs';
+import {
+  BASE_SECTIONS,
+  BASE_TABS,
+  LOCALES,
+  baseConfig,
+  baseFields,
+  cleanupRoots,
+  dictionariesFor,
+  fixture,
+  makeDictionaries,
+  newRoot,
+  run,
+  write,
+} from './form-schema-fixtures.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SCRIPT = path.join(ROOT, 'skills/dsh-plugin-standards/scripts/check-form-schema.mjs');
-const roots = [];
-const LOCALES = ['en', 'pt', 'es', 'zh'];
-const BASE_KEYS = [
-  'enabled', 'threshold', 'model', 'nestedFlag', 'percent', 'thresholdHint',
-  'thresholdDescription', 'tabGeneral', 'tabMore', 'sectionMain', 'modelSame',
-];
-
-after(() => {
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
-});
-
-function write(root, relative, content) {
-  const file = path.join(root, relative);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, content, 'utf8');
-}
-
-function newRoot(name) {
-  const root = mkdtempSync(path.join(tmpdir(), `form-schema-${name}-`));
-  roots.push(root);
-  return root;
-}
-
-function baseConfig() {
-  return {
-    type: 'object',
-    meta: { default: {} },
-    dict: {
-      enabled: { type: 'boolean', meta: { default: true, volatile: true, description: 'Enable it.' } },
-      threshold: { type: 'number', meta: { min: 0, max: 1, step: 0.01, default: 0.5, volatile: true } },
-      model: { type: 'string', meta: { default: '', volatile: true } },
-      hidden: { type: 'number', meta: { min: 0, max: 10, step: 1, default: 2 } },
-      nested: {
-        type: 'object',
-        meta: {},
-        dict: { flag: { type: 'boolean', meta: { default: false, volatile: true } } },
-      },
-    },
-  };
-}
-
-function baseFields() {
-  return [
-    { key: 'enabled', path: ['enabled'], kind: 'boolean', unit: null, defaultValue: true, category: 'general', section: 'main' },
-    {
-      key: 'threshold',
-      path: ['threshold'],
-      kind: 'percent',
-      unit: 'percent',
-      min: 0,
-      max: 1,
-      step: 0.01,
-      category: 'general',
-      hintKey: 'thresholdHint',
-      descriptionKey: 'thresholdDescription',
-    },
-    { key: 'model', path: ['model'], kind: 'model', unit: null, inherit: true, category: 'general' },
-    { key: 'nestedFlag', path: ['nested', 'flag'], kind: 'boolean', unit: null, defaultValue: false, category: 'general' },
-  ];
-}
-
-const BASE_TABS = [
-  { value: 'general', labelKey: 'tabGeneral' },
-  { value: 'more', labelKey: 'tabMore' },
-];
-const BASE_SECTIONS = [{ key: 'main', labelKey: 'sectionMain' }];
-
-function makeDictionariesFor(keys, mutate) {
-  const dictionaries = {};
-  for (const locale of LOCALES) {
-    dictionaries[locale] = Object.fromEntries(keys.map((key) => [key, `${locale}:${key}`]));
-  }
-  if (mutate) mutate(dictionaries);
-  return dictionaries;
-}
-
-function makeDictionaries(mutate) {
-  return makeDictionariesFor(BASE_KEYS, mutate);
-}
-
-function dictionariesFor(fields, extraKeys = []) {
-  const keys = new Set(extraKeys);
-  for (const field of fields) {
-    keys.add(field.labelKey ?? field.key);
-    for (const name of ['descriptionKey', 'hintKey', 'unit']) {
-      if (typeof field[name] === 'string' && field[name].length > 0) keys.add(field[name]);
-    }
-  }
-  return makeDictionariesFor([...keys]);
-}
-
-function clientBundle({ fields, tabs, sections, dictionaries }) {
-  return `window.__ModuleLoader__.load({
-  id: "@test/form-plugin",
-  factory(require) {
-    var module = { exports: {} };
-    var exports = module.exports;
-    (function (module, exports, require) {
-      var FIELDS = ${JSON.stringify(fields)};
-      var TABS = ${JSON.stringify(tabs)};
-      var SECTIONS = ${JSON.stringify(sections)};
-      var dictionaries = ${JSON.stringify(dictionaries)};
-      function apply(ctx) {
-        ctx.effect(function () {
-          return ctx.locale.register("form-plugin", dictionaries);
-        }, "form-plugin: dictionaries");
-      }
-      module.exports.apply = apply;
-      module.exports.helpers = { FIELDS: FIELDS, TABS: TABS, SECTIONS: SECTIONS };
-    })(module, exports, require);
-    return { ...module.exports };
-  },
-});
-`;
-}
-
-function fixture(overrides = {}) {
-  const root = newRoot('case');
-  const config = overrides.config ?? baseConfig();
-  const fields = overrides.fields ?? baseFields();
-  const tabs = 'tabs' in overrides ? overrides.tabs : BASE_TABS;
-  const sections = 'sections' in overrides ? overrides.sections : BASE_SECTIONS;
-  const dictionaries = overrides.dictionaries ?? makeDictionaries();
-  write(root, 'package.json', JSON.stringify({ name: '@test/form-plugin', type: 'module' }, null, 2));
-  write(root, 'dist/config.js', `export const Config = ${JSON.stringify(config, null, 2)};\n`);
-  if (overrides.client !== false) {
-    write(root, 'dist/client.js', clientBundle({ fields, tabs, sections, dictionaries }));
-  }
-  return root;
-}
-
-function run(root, args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, encoding: 'utf8' });
-}
+after(cleanupRoots);
 
 test('accepts matching built config, client bundle, hintKey and section metadata', () => {
   const root = fixture();
@@ -371,8 +245,8 @@ test('accepts an options tab with sectioned switches and hint text', () => {
     { key: 'routesText', path: ['routesText'], kind: 'area', labelKey: 'routes', hintKey: 'routesHint', tab: 'channel' },
   ];
   const tabs = [
-    { value: 'channel', labelKey: 'tabChannel' },
-    { value: 'options', labelKey: 'tabOptions' },
+    { value: 'channel', labelKey: 'tabChannel', id: 'tab-channel', panelId: 'panel-channel' },
+    { value: 'options', labelKey: 'tabOptions', id: 'tab-options', panelId: 'panel-options' },
   ];
   const sections = [
     { key: 'channel', labelKey: 'sectionChannel' },

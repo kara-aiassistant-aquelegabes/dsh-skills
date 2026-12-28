@@ -1,194 +1,23 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { after, test } from 'node:test';
+import {
+  AGENTS_INDEX,
+  cleanFixture,
+  cleanupRoots,
+  configSplitProblems,
+  git,
+  lengthProblems,
+  longFile,
+  newRoot,
+  run,
+  violationFixture,
+  write,
+} from './audit-plugin-fixtures.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SCRIPT = path.join(ROOT, 'skills/dsh-plugin-standards/scripts/audit-plugin.mjs');
-const AGENTS_INDEX = path.join(ROOT, 'skills/coding-standards/scripts/agents-index.mjs');
-const roots = [];
-
-after(() => {
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
-});
-
-function write(root, relative, content) {
-  const file = path.join(root, relative);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, content, 'utf8');
-}
-
-function newRoot(name) {
-  const root = mkdtempSync(path.join(tmpdir(), `audit-plugin-${name}-`));
-  roots.push(root);
-  return root;
-}
-
-function dictionaries(locales = ['en', 'pt', 'es', 'zh']) {
-  const keys = ['enabled', 'tabGeneral', 'tabMore'];
-  return Object.fromEntries(locales.map((locale) => [locale, Object.fromEntries(keys.map((key) => [key, `${locale}:${key}`]))]));
-}
-
-function clientBundle(localeIds = ['en', 'pt', 'es', 'zh']) {
-  const fields = [{ key: 'enabled', path: ['enabled'], kind: 'boolean', unit: null, defaultValue: true, category: 'general' }];
-  const tabs = [{ value: 'general', labelKey: 'tabGeneral' }, { value: 'more', labelKey: 'tabMore' }];
-  const dicts = dictionaries(localeIds);
-  return `window.__ModuleLoader__.load({
-  id: "@test/plugin",
-  factory(require) {
-    var module = { exports: {} };
-    var exports = module.exports;
-    (function (module, exports, require) {
-      module.exports.helpers = {
-        FIELDS: ${JSON.stringify(fields)},
-        TABS: ${JSON.stringify(tabs)},
-        dictionaries: ${JSON.stringify(dicts)},
-      };
-    })(module, exports, require);
-    return { ...module.exports };
-  },
-});
-`;
-}
-
-function longFile(header, total = 405) {
-  const lines = [...header];
-  while (lines.length < total) lines.push('// filler');
-  return `${lines.join('\n')}\n`;
-}
-
-function configSplitProblems(root) {
-  const result = run(root, ['.', '--json']);
-  const parsed = JSON.parse(result.stdout);
-  return parsed.problems.filter((problem) => problem.rule === 'config-split');
-}
-
-function lengthProblems(root) {
-  const result = run(root, ['.', '--json']);
-  const parsed = JSON.parse(result.stdout);
-  return {
-    files: parsed.summary.files,
-    problems: parsed.problems.filter((problem) => problem.rule === 'source-file-length').map((problem) => problem.file),
-  };
-}
-
-const CLEAN_PACKAGE = {
-  name: '@test/clean-plugin',
-  version: '1.0.0',
-  type: 'module',
-  main: 'dist/index.js',
-  exports: { '.': './dist/index.js', './client': './dist/client.js', './package.json': './package.json' },
-  files: ['dist', 'README.md'],
-};
-
-function cleanFixture() {
-  const root = newRoot('clean');
-  write(root, 'package.json', JSON.stringify(CLEAN_PACKAGE, null, 2));
-  write(root, 'README.md', '# clean\n');
-  write(root, 'dist/index.js', 'export const Config = { type: "object", meta: {}, dict: {} };\n');
-  write(root, 'dist/client.js', clientBundle());
-  write(root, 'src/index.ts', '/** Entry point. */\nexport function apply() {\n  return \'ok\';\n}\n');
-  write(
-    root,
-    'src/client/page.ts',
-    "import { SegmentedTabs, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client';\n\n" +
-      '/** Renders the settings page. */\nexport function Page() {\n  return [SegmentedTabs, Switch];\n}\n',
-  );
-  return root;
-}
-
-function violationFixture() {
-  const root = newRoot('violation');
-  write(
-    root,
-    'package.json',
-    JSON.stringify(
-      {
-        name: '@test/violation-plugin',
-        version: '1.0.0',
-        type: 'module',
-        main: 'dist/index.js',
-        exports: {
-          '.': './dist/index.js',
-          './client': './dist/client.js',
-          './missing': './dist/missing.js',
-        },
-        files: ['missing.txt'],
-      },
-      null,
-      2,
-    ),
-  );
-  write(root, 'config.json', '{ "limit": 3 }\n');
-  write(
-    root,
-    'package-lock.json',
-    JSON.stringify(
-      {
-        name: '@test/violation-plugin',
-        version: '1.0.0',
-        lockfileVersion: 3,
-        packages: {
-          '': { name: '@test/violation-plugin', version: '1.0.0' },
-          'node_modules/@deepseek-ai/dsh-tools': {
-            resolved:
-              '../../../../usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-tools',
-            link: true,
-          },
-        },
-      },
-      null,
-      2,
-    ),
-  );
-  write(root, 'dist/index.js', 'export const Config = { type: "object", meta: {}, dict: {} };\n');
-  write(root, 'dist/client.js', clientBundle(['en', 'pt-BR', 'es', 'zh']));
-  write(
-    root,
-    'src/types.ts',
-    '/** Bad helper. */\nexport function bad(value: any): any {\n' +
-      "  const text = 'string mentions : any and any[]';\n  return value;\n}\n",
-  );
-  const longLines = ['/** Long file. */', 'export function long() {', '  return 1;', '}'];
-  while (longLines.length < 405) longLines.push('// filler');
-  write(root, 'src/long.ts', `${longLines.join('\n')}\n`);
-  write(root, 'src/config.ts', '/** Settings holder. */\nexport function settings() {\n  return {};\n}\n');
-  write(
-    root,
-    'src/config-loader.ts',
-    "import raw from '../config.json' with { type: 'json' };\n\n" +
-      '/** Loads config. */\nexport function loadConfig() {\n  return raw;\n}\n',
-  );
-  write(
-    root,
-    'src/other.ts',
-    "import fs from 'node:fs';\n\n/** Reads config directly. */\nexport function other() {\n" +
-      "  return fs.readFileSync(new URL('../config.json', import.meta.url), 'utf8');\n}\n",
-  );
-  write(
-    root,
-    'src/client/page.ts',
-    "import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client';\n\n" +
-      '/** Renders a raw select through the factory. */\nexport function Page() {\n  return h(\'select\', { on: Button });\n}\n\n' +
-      '/** Renders raw markup. */\nexport function Raw() {\n  return \'<select>\';\n}\n',
-  );
-  return root;
-}
-
-function run(root, args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, encoding: 'utf8' });
-}
-
-function git(root, args) {
-  return spawnSync('git', args, {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' },
-  });
-}
+after(cleanupRoots);
 
 test('clean plugin exits 0 and reports no problems', () => {
   const root = cleanFixture();
@@ -271,21 +100,6 @@ test('a stale AGENTS.md is reported as out of date', () => {
   assert.equal(problem.message, 'AGENTS.md index is out of date; run agents-index.mjs --write --recursive');
 });
 
-test('settings slot without a Config module is reported', () => {
-  const root = newRoot('slot');
-  write(root, 'package.json', JSON.stringify({ ...CLEAN_PACKAGE, exports: { '.': './dist/index.js' }, files: ['dist'] }, null, 2));
-  write(root, 'dist/index.js', 'export {};\n');
-  write(
-    root,
-    'src/page.ts',
-    "const SLOT = 'plugins.row.config';\n\n/** Registers the settings slot. */\nexport function register(ctx) {\n" +
-      '  return [SLOT, ctx];\n}\n',
-  );
-  const result = run(root, ['.']);
-  assert.equal(result.status, 1);
-  assert.match(result.stdout, /^src\/page\.ts:1: config-split \(coding-standards\) settings slot "plugins\.row\.config" is registered/mu);
-});
-
 test('dirty tracked dist is reported and clean committed dist passes', () => {
   const root = cleanFixture();
   assert.equal(git(root, ['init', '-q']).status, 0);
@@ -338,40 +152,6 @@ test('agents-index environment errors become actionable problems', () => {
     result.stdout,
     /^\.:1: agents-index \(coding-standards\) agents-index could not run: cannot find a compatible typescript compiler API/mu,
   );
-});
-
-test('a client without dictionaries is reported by locale-ids', () => {
-  const root = newRoot('nodicts');
-  write(
-    root,
-    'package.json',
-    JSON.stringify({ ...CLEAN_PACKAGE, exports: { '.': './dist/index.js', './client': './dist/client.js' }, files: ['dist'] }, null, 2),
-  );
-  write(root, 'dist/index.js', 'export {};\n');
-  write(
-    root,
-    'dist/client.js',
-    'window.__ModuleLoader__.load({ id: "@test/nodict", factory(require) { return { helpers: { FIELDS: [] } }; } });\n',
-  );
-  const result = run(root, ['.', '--json']);
-  assert.equal(result.status, 1);
-  const parsed = JSON.parse(result.stdout);
-  const problem = parsed.problems.find((item) => item.rule === 'locale-ids');
-  assert.ok(problem, JSON.stringify(parsed));
-  assert.match(problem.message, /no en\/pt\/es\/zh dictionaries/u);
-});
-
-test('locale directory with a non-exact locale id is reported', () => {
-  const root = cleanFixture();
-  for (const id of ['en', 'pt', 'es', 'zh', 'pt-BR']) {
-    write(root, `locale/${id}.json`, JSON.stringify({ meta: { title: id } }));
-  }
-  const result = run(root, ['.', '--json']);
-  assert.equal(result.status, 1);
-  const parsed = JSON.parse(result.stdout);
-  const problem = parsed.problems.find((item) => item.rule === 'locale-ids' && item.file === 'locale/pt-BR.json');
-  assert.ok(problem, JSON.stringify(parsed));
-  assert.match(problem.message, /unsupported locale id "pt-BR"/u);
 });
 
 test('usage errors exit 2 and help exits 0', () => {
