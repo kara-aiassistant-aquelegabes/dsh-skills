@@ -146,8 +146,22 @@ export function checkClientControls(context) {
     missing.push('form has boolean fields but client source does not use the native Switch atom');
   }
   const tabs = Array.isArray(clientMetadata?.tabs) ? clientMetadata.tabs : [];
-  if (tabs.length >= 2 && !/\bSegmentedTabs\b/u.test(code)) {
-    missing.push(`form declares ${tabs.length} tabs but client source does not use SegmentedTabs`);
+  if (tabs.length >= 2) {
+    if (!/\bSegmentedTabs\b/u.test(code)) {
+      missing.push(`form declares ${tabs.length} tabs but client source does not use SegmentedTabs`);
+    }
+    if (!/\brole\s*[:=]\s*\{?\s*['"]tabpanel['"]/u.test(code)) {
+      missing.push(
+        `form declares ${tabs.length} tabs but client source does not render a panel with role: 'tabpanel'; ` +
+          "add role: 'tabpanel' to the active panel",
+      );
+    }
+    if (!/\baria-labelledby['"]?\s*[:=]/u.test(code)) {
+      missing.push(
+        `form declares ${tabs.length} tabs but client source does not wire aria-labelledby on the tab panel; ` +
+          "set 'aria-labelledby' to the active tab id",
+      );
+    }
   }
   if (fields.some((field) => field?.kind === 'model')) {
     const hasSelect = /\b(?:createSearchableSelect|SearchableSelect)\b/u.test(code);

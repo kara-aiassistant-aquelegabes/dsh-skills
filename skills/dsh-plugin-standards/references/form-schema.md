@@ -67,7 +67,7 @@ renders, plus `TABS` when the page tabs:
   min: 0,
   max: 1,
   step: 0.01,
-  category: 'general',
+  category: 'general', // or tab: 'general'; both are accepted panel names
   section: 'main', // optional; names a SECTIONS[].key
   hintKey: 'thresholdHint', // optional
   descriptionKey: 'thresholdDescription', // optional
@@ -78,7 +78,10 @@ renders, plus `TABS` when the page tabs:
 }
 ```
 
-- `TABS` or `helpers.TABS`: tab descriptors with a `labelKey`.
+- `TABS` or `helpers.TABS`: category panel descriptors with a non-empty unique
+  `value` and non-empty `labelKey`, `id` and `panelId`. A page with two or
+  more categories exports at least two tabs; a single-category page omits
+  `TABS`. Every field's `tab` or `category` names one of these values.
 - `SECTIONS` or `helpers.SECTIONS`: section descriptors with a non-empty
   string `key` and a `labelKey`. A field's optional `section` names a
   `SECTIONS[].key`; its `SECTIONS[].labelKey` is the localized heading of the
@@ -114,6 +117,13 @@ key set.
   resolve time, so declare it permissively (see the `step` note above).
 - Every boolean field has `defaultValue === meta.default`.
 - Every `SECTIONS` entry has a non-empty string `key` and `labelKey`.
+- `TABS`, when present, has at least two entries; each entry has a non-empty
+  unique `value` and non-empty `labelKey`, `id` and `panelId`.
+- Every `FIELDS` descriptor names its panel with `tab` or `category`; both
+  must match when both are present. A declared category must match a `TABS`
+  value when `TABS` is non-empty, and with no `TABS` the fields may declare at
+  most one distinct category or the page fails `tabs-missing`. Every declared
+  tab must have at least one field, hidden descriptors included.
 - Every non-null `field.section` is a non-empty string declared in `SECTIONS`;
   a section that no field uses is reported.
 - Every field label key (`labelKey ?? key`), non-null `unit`, present
@@ -196,6 +206,10 @@ a default object; a JSON file is also accepted.
 threshold: field-bounds field "threshold" min 0.1 does not match schema min 0
 threshold: label field "threshold" hint key "thresholdHint" is missing from locale "pt"
 tabs.more: label tab label key "tabMore" is missing from locale "pt"
+tabs.options: tab-shape tab descriptor needs non-empty value, labelKey, id and panelId
+tabs.extra: tab-unused tab "extra" is declared in TABS but no field uses it
+routes: field-category field "routes" category "private" is not declared in TABS
+page: tabs-missing fields declare categories "general" and "options" but no TABS is exported; export TABS with one tab per category or use one category
 routes: field-section field "routes" section "private" is not declared in SECTIONS
 sections.legacy: section-unused section "legacy" is declared in SECTIONS but no field uses it
 orphan: volatile-unexposed schema path "orphan" is volatile but no FIELDS entry edits it; add a FIELDS entry (hidden: true when a custom block renders it) or remove .volatile() from a legacy or internal field that can apply on the next mount
@@ -218,7 +232,8 @@ orphan: volatile-unexposed schema path "orphan" is volatile but no FIELDS entry 
 
 Rule names: `locale-ids`, `locale-keys`, `field-shape`, `field-path`,
 `field-volatile`, `field-bounds`, `field-default`, `label`, `field-section`,
-`section-unused`, `volatile-unexposed`.
+`section-unused`, `volatile-unexposed`, `tabs-missing`, `tab-shape`,
+`tab-unused`, `field-category`.
 
 ## Files
 
@@ -228,6 +243,8 @@ Rule names: `locale-ids`, `locale-keys`, `field-shape`, `field-path`,
 - `scripts/form-schema/stubs.mjs`: permissive `require` proxy, module loader
   `window` double and client context double used while evaluating metadata.
 - `scripts/form-schema/check.mjs`: pure schema, dictionary and locale rules.
+- `scripts/form-schema/panels.mjs`: category panel rules for `TABS` and the
+  `tab`/`category` mapping on every field descriptor.
 
 The rule engine is static and does not render the form or typecheck the
 client. It needs a loadable `Config` module and either a built client bundle or

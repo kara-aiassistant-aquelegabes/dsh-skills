@@ -24,7 +24,7 @@ repository root.
 
 | Skill | Path | Use when | Tools |
 |---|---|---|---|
-| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category tabs, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, mobile and narrow-panel tab layout, narrow plugin context, and host-service typing. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 14 references, 5 assets, 26 scripts |
+| `dsh-plugin-standards` | `skills/dsh-plugin-standards/SKILL.md` | Creating, editing, or reviewing browser UI or the Host half of a DSH plugin: TypeScript plugin scaffold, existing-code compliance, panel visibility scope, settings pages, category panels, grouped switches, selects, multi-selects, log viewers, sidebar panels, panel header actions, hide and show controls, translations, mobile and narrow-panel layout, narrow plugin context, host-service typing, and validating settings category panels on every plugin change. Works with `coding-standards`: loads it as the code baseline and combines the compliance pass | 14 references, 5 assets, 27 scripts |
 | `coding-standards` | `skills/coding-standards/SKILL.md` | Starting a project or module, writing, reviewing, or refactoring code, or reviewing naming, immutability, error handling, file size, TypeScript, Python and PEP 8, Rust with the rust-skills companion, config.json and config.ts/config.js configuration rules, and per-folder AGENTS.md index conventions. Pairs with `dsh-plugin-standards` for DSH plugin browser UI | 8 references, 1 upstream note, 19 scripts |
 | `rust-skills` | `skills/rust-skills/SKILL.md` | Editing, reviewing, or refactoring Rust code or Cargo.toml: ownership and borrowing, error handling, memory, unsafe code, API and trait design, async, serde, macros, performance, linting, documentation and tests. Pairs with `coding-standards` as the shared baseline | 268 rules, 1 reference, 1 upstream note, 1 hash manifest, 1 license |
 | `dsh-self-update` | `skills/dsh-self-update/SKILL.md` | DSH has just been upgraded, restarted, or recreated and presets, sessions, plugins, models, compaction, schedules, or workspaces behave incorrectly; broken agent presets after restart, missing child plugin resolution, post-upgrade scan failures, session v3→v4 migration issues, workspace storage schema errors, incompatible third-party plugins that loaded but do not work | 1 reference, 1 script |
@@ -100,6 +100,9 @@ repository root.
   dictionaries.
 - `skills/dsh-plugin-standards/scripts/form-schema/check.mjs`: pure rules for
   volatile paths, bounds, defaults, locale ids/keys and label keys.
+- `skills/dsh-plugin-standards/scripts/form-schema/panels.mjs`: category
+  panel rules for `TABS`, unique tab descriptors and `tab`/`category` mapping
+  on every field descriptor.
 - `skills/dsh-plugin-standards/scripts/form-schema/load.mjs`: imports the
   Config module, evaluates the client bundle and extracts metadata and
   dictionaries.
@@ -309,10 +312,18 @@ repository root.
   script.
 - `test/client-test-harness.test.mjs`: offline tests for the client test
   harness asset, its registration, hooks, traversal helpers and error paths.
-- `test/check-form-schema.test.mjs`: offline tests for the form parity rules
-  and their CLI exit codes.
-- `test/audit-plugin.test.mjs`: offline tests for the plugin audit rules, JSON
-  shape, `distFreshness`, git dist freshness and usage errors.
+- `test/check-form-schema.test.mjs`: offline tests for form parity rules, the
+  validator CLI exit codes and usage errors.
+- `test/form-schema-panels.test.mjs`: offline tests for `TABS` descriptors,
+  `tab`/`category` mapping, missing tabs and unused panels.
+- `test/form-schema-fixtures.mjs`: shared form-schema fixture builders, bundle
+  emitters and temporary-directory cleanup used by the form-schema tests.
+- `test/audit-plugin.test.mjs`: offline tests for the core plugin audit rules,
+  JSON shape, `distFreshness`, git dist freshness and usage errors.
+- `test/audit-client-panels.test.mjs`: offline tests for settings slots, client
+  dictionaries, locale directory ids and tabpanel/aria wiring.
+- `test/audit-plugin-fixtures.mjs`: shared audit fixture builders, run and git
+  helpers and cleanup used by the audit tests.
 - `test/audit-prepare-mode.test.mjs`: offline tests for prepare-mode package
   file checks, skipped dist freshness and tracked dist warnings.
 - `test/audit-warnings.test.mjs`: offline tests for the detached method cast
