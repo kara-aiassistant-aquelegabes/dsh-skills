@@ -10,6 +10,7 @@ body:
       options:
         - dsh-plugin-standards
         - coding-standards
+        - rust-skills
         - dsh-self-update
     validations:
       required: true
