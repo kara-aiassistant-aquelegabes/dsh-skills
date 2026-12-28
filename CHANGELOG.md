@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.15.0 - 2026-12-27
+
+### Added
+
+- `rust-skills` skill: 268 Rust rules in 26 categories vendored from
+  `leonardomso/rust-skills` at commit
+  `0e94a9e517cb2539bfd30694f5d785f610c27374` with `SKILL.md`, `rules/`,
+  `references/pragmatic-rust-guidelines.md`, MIT `LICENSE`, `UPSTREAM.md`
+  provenance and `UPSTREAM.sha256` file hashes. House edits: the
+  `coding-standards` companion section, the pragmatic guidelines link, removal
+  of the raw.githubusercontent fallback and `## When this skill fails`.
+- `coding-standards` documents Rust through the `rust-skills` companion and
+  the AGENTS.md index generator indexes `.rs` files through the
+  dependency-free `scripts/agents-index/rust-lexer.mjs` and `rust.mjs`:
+  free functions, impl and trait methods, nested and module functions,
+  doc-comment descriptions, parameters and line ranges. `target/` is ignored,
+  Rust-only folders need no TypeScript, and `--fill-from-comments` does not
+  rewrite Rust.
+- `check-skills.mjs` ignores Markdown links inside code spans and fenced
+  blocks, required by the vendored rule examples.
+- Offline tests `test/rust-skills.test.mjs` and
+  `test/agents-index-rust.test.mjs` cover the vendored hashes and rule
+  structure and the Rust index parser.
+
 ## 0.14.2 - 2026-12-27
 
 ### Fixed
